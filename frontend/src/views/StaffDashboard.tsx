@@ -63,9 +63,16 @@ interface StaffDashboardProps {
 
 // ─── Helpers ───────────────────────────────────────────────────────
 
+const promoRangeError = (d: { minInvoice?: number | null; maxInvoice?: number | null }, base: number): string | null => {
+    if (d.minInvoice != null && base < d.minInvoice) return `Promo requires a minimum of EGP ${d.minInvoice} (current: EGP ${Math.round(base)})`;
+    if (d.maxInvoice != null && base > d.maxInvoice) return `Promo is only valid up to EGP ${d.maxInvoice} (current: EGP ${Math.round(base)})`;
+    return null;
+};
+
 const errMsg = (err: unknown, fallback: string) => {
     if (err && typeof err === 'object' && 'response' in err)
         return (err as { response?: { data?: { error?: string } } }).response?.data?.error ?? fallback;
+    if (err instanceof Error && err.message) return err.message;
     return fallback;
 };
 
@@ -588,7 +595,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
     const [owners, setOwners] = useState<{ id: string; username: string }[]>([]);
 
     const [promoCode, setPromoCode] = useState('');
-    const [promoDiscount, setPromoDiscount] = useState<{ type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both' } | null>(null);
+    const [promoDiscount, setPromoDiscount] = useState<{ type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both'; minInvoice?: number | null; maxInvoice?: number | null } | null>(null);
     const [promoError, setPromoError] = useState('');
     const [loadingPromo, setLoadingPromo] = useState(false);
 
@@ -619,7 +626,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
 
     useEffect(() => { void loadData(); }, [loadData]);
 
-    const recalculateAmount = (billing: any, discount: { type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both' } | null, explicitTip: number = 0) => {
+    const recalculateAmount = (billing: any, discount: { type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both'; minInvoice?: number | null; maxInvoice?: number | null } | null, explicitTip: number = 0) => {
         let discountAmt = 0;
         if (discount) {
             const rCharge = billing.roomAmount ?? 0;
@@ -641,7 +648,13 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
         setPromoError('');
         try {
             const res = await import('../services/api').then(m => m.default.get(`/promocodes/${promoCode}`));
-            const discount = { type: res.data.type, value: res.data.value, applyTo: res.data.applyTo ?? 'both' } as const;
+            const discount = { type: res.data.type, value: res.data.value, applyTo: res.data.applyTo ?? 'both', minInvoice: res.data.minInvoice ?? null, maxInvoice: res.data.maxInvoice ?? null } as const;
+            if (data?.billing) {
+                const rC = data.billing.roomAmount ?? 0, oC = data.billing.ordersAmount ?? 0;
+                const base = discount.applyTo === 'room' ? rC : discount.applyTo === 'orders' ? oC : rC + oC;
+                const rangeErr = promoRangeError(discount, base);
+                if (rangeErr) throw new Error(rangeErr);
+            }
             setPromoDiscount(discount);
             if (data?.billing) {
                 recalculateAmount(data.billing, discount, parseFloat(tipInput || '0'));
@@ -1264,7 +1277,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
     const [submitting, setSubmitting] = useState(false);
     const [ownerUserId, setOwnerUserId] = useState(editingOrder?.ownerUserId || '');
     const [promoCode, setPromoCode] = useState('');
-    const [promoDiscount, setPromoDiscount] = useState<{ type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both' } | null>(null);
+    const [promoDiscount, setPromoDiscount] = useState<{ type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both'; minInvoice?: number | null; maxInvoice?: number | null } | null>(null);
     const [promoError, setPromoError] = useState('');
     const [loadingPromo, setLoadingPromo] = useState(false);
     const [selectedModeId, setSelectedModeId] = useState<string>(modes.find(m => m.name.toLowerCase() === 'cash')?.id ?? modes[0]?.id ?? '');
@@ -1416,7 +1429,10 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
         setPromoError('');
         try {
             const res = await import('../services/api').then(m => m.default.get(`/promocodes/${promoCode}`));
-            setPromoDiscount({ type: res.data.type, value: res.data.value, applyTo: res.data.applyTo ?? 'both' });
+            const d = { type: res.data.type, value: res.data.value, applyTo: res.data.applyTo ?? 'both', minInvoice: res.data.minInvoice ?? null, maxInvoice: res.data.maxInvoice ?? null } as const;
+            const rangeErr = d.applyTo === 'room' ? null : promoRangeError(d, subTotal);
+            if (rangeErr) throw new Error(rangeErr);
+            setPromoDiscount(d);
         } catch (err) {
             setPromoDiscount(null);
             setPromoError(errMsg(err, 'Invalid or expired promo code'));

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../services/prisma.service';
+import { checkInvoiceRange } from '../promocodes/promo.util';
 import { BillingService } from '../../services/billing.service';
 import { logger } from '../../utils/logger';
 import { emitToRoom, broadcast } from '../../websocket/socket';
@@ -156,6 +157,8 @@ export const approveOrder = async (req: any, res: Response) => {
             const promo = await prisma.promoCode.findUnique({ where: { code: promoCode } });
             if (promo && promo.active && (promo.usageLimit === null || promo.usageLimit > 0) && (!promo.expiry || promo.expiry > new Date())) {
                 const itemsTotal = order.items.reduce((sum, item) => sum + item.total, 0);
+                const rangeError = checkInvoiceRange(promo as any, itemsTotal);
+                if (rangeError) return res.status(400).json({ error: rangeError });
                 if (promo.type === 'percent') {
                     discountAmount = (itemsTotal * promo.value) / 100;
                 } else {

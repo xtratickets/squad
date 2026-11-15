@@ -280,6 +280,8 @@ model PromoCode {
   expiry     DateTime?
   usageLimit Int?
   applyTo    String    @default("both") // 'room', 'orders', 'both'
+  minInvoice Float?    // optional: min applicable amount (room/orders/both per applyTo)
+  maxInvoice Float?    // optional: max applicable amount
 }
 
 model FeeConfig {

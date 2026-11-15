@@ -17,6 +17,8 @@ interface PromoCode {
     expiry?: string | null;
     usageLimit?: number | null;
     applyTo: 'room' | 'orders' | 'both';
+    minInvoice?: number | null;
+    maxInvoice?: number | null;
 }
 
 const APPLY_OPTIONS = [
@@ -27,7 +29,7 @@ const APPLY_OPTIONS = [
 
 const applyLabel = (v: string) => APPLY_OPTIONS.find(o => o.value === v) ?? APPLY_OPTIONS[0];
 
-const emptyForm = { code: '', type: 'percent' as 'percent' | 'fixed', value: '', expiry: '', usageLimit: '', applyTo: 'both' as 'room' | 'orders' | 'both' };
+const emptyForm = { code: '', type: 'percent' as 'percent' | 'fixed', value: '', expiry: '', usageLimit: '', applyTo: 'both' as 'room' | 'orders' | 'both', minInvoice: '', maxInvoice: '' };
 
 const PromoCodeManagement: React.FC = () => {
     const [promos, setPromos] = useState<PromoCode[]>([]);
@@ -59,6 +61,8 @@ const PromoCodeManagement: React.FC = () => {
             expiry: p.expiry ? p.expiry.slice(0, 10) : '',
             usageLimit: p.usageLimit != null ? String(p.usageLimit) : '',
             applyTo: p.applyTo ?? 'both',
+            minInvoice: p.minInvoice != null ? String(p.minInvoice) : '',
+            maxInvoice: p.maxInvoice != null ? String(p.maxInvoice) : '',
         });
     };
 
@@ -69,6 +73,10 @@ const PromoCodeManagement: React.FC = () => {
         const numericValue = parseFloat(form.value);
         if (!Number.isFinite(numericValue) || numericValue <= 0) return toast.error('Value must be greater than 0');
         if (form.type === 'percent' && numericValue > 100) return toast.error('Percent discount cannot exceed 100');
+        const minInv = form.minInvoice !== '' ? parseFloat(form.minInvoice) : null;
+        const maxInv = form.maxInvoice !== '' ? parseFloat(form.maxInvoice) : null;
+        if ((minInv != null && (!Number.isFinite(minInv) || minInv < 0)) || (maxInv != null && (!Number.isFinite(maxInv) || maxInv < 0))) return toast.error('Min/max invoice must be non-negative numbers');
+        if (minInv != null && maxInv != null && minInv > maxInv) return toast.error('Minimum invoice cannot exceed maximum invoice');
         setSubmitting(true);
         try {
             const payload = {
@@ -78,6 +86,8 @@ const PromoCodeManagement: React.FC = () => {
                 applyTo: form.applyTo,
                 expiry: form.expiry || null,
                 usageLimit: form.usageLimit ? parseInt(form.usageLimit) : null,
+                minInvoice: minInv,
+                maxInvoice: maxInv,
             };
             if (editingId) {
                 await api.patch(`/promocodes/${editingId}`, payload);
@@ -181,6 +191,11 @@ const PromoCodeManagement: React.FC = () => {
                         <Input label="Expiry Date" type="date" value={form.expiry} onChange={e => setForm(f => ({ ...f, expiry: e.target.value }))} style={{ flex: 1, minWidth: '160px' }} />
                     </div>
 
+                    <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+                        <Input label="Min Invoice (EGP)" type="number" value={form.minInvoice} onChange={e => setForm(f => ({ ...f, minInvoice: e.target.value }))} placeholder="No minimum" style={{ flex: 1, minWidth: '130px' }} />
+                        <Input label="Max Invoice (EGP)" type="number" value={form.maxInvoice} onChange={e => setForm(f => ({ ...f, maxInvoice: e.target.value }))} placeholder="No maximum" style={{ flex: 1, minWidth: '130px' }} />
+                    </div>
+
                     <div style={{ display: 'flex', gap: '10px' }}>
                         <Button onClick={() => void submit()} loading={submitting} variant="primary" size="small">
                             <Check size={14} /> {editingId ? 'Save Changes' : 'Create Code'}
@@ -219,6 +234,7 @@ const PromoCodeManagement: React.FC = () => {
                                     <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{p.type === 'percent' ? `${p.value}%` : `EGP ${p.value}`}</span>
                                     <span style={{ background: opt.color, color: opt.textColor, fontSize: '11px', padding: '2px 10px', borderRadius: '8px', fontWeight: 700 }}>{opt.label}</span>
                                     {p.usageLimit != null && <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Uses left: {p.usageLimit}</span>}
+                                    {(p.minInvoice != null || p.maxInvoice != null) && <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Invoice: {p.minInvoice != null ? `EGP ${p.minInvoice}` : '0'} – {p.maxInvoice != null ? `EGP ${p.maxInvoice}` : '∞'}</span>}
                                     {p.expiry && <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Expires: {new Date(p.expiry).toLocaleDateString()}</span>}
                                     <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
                                         <button onClick={() => void toggleActive(p)} style={{ background: p.active ? 'rgba(0,230,118,0.1)' : 'rgba(255,68,68,0.1)', border: `1px solid ${p.active ? 'var(--primary)' : '#f87171'}`, color: p.active ? 'var(--primary)' : '#f87171', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', cursor: 'pointer', fontWeight: 700 }}>

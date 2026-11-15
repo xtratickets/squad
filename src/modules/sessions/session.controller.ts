@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../services/prisma.service';
+import { checkInvoiceRange } from '../promocodes/promo.util';
 import { BillingService } from '../../services/billing.service';
 import { logger } from '../../utils/logger';
 import { emitToRoom, broadcast } from '../../websocket/socket';
@@ -175,6 +176,9 @@ export const endSession = async (req: any, res: Response) => {
                     applyTo === 'room' ? roomAmount :
                         applyTo === 'orders' ? ordersAmount :
                             roomAmount + ordersAmount; // 'both'
+
+                const rangeError = checkInvoiceRange(promo as any, base);
+                if (rangeError) return res.status(400).json({ error: rangeError });
 
                 if (promo.type === 'percent') {
                     discountAmount = (base * promo.value) / 100;
@@ -589,6 +593,8 @@ export const updateSessionDiscount = async (req: any, res: Response) => {
         const ordersAmount = oldCharge.ordersAmount;
         const applyTo = (promo as any).applyTo ?? 'both';
         const base = applyTo === 'room' ? roomAmount : applyTo === 'orders' ? ordersAmount : roomAmount + ordersAmount;
+        const rangeError = checkInvoiceRange(promo as any, base);
+        if (rangeError) return res.status(400).json({ error: rangeError });
         const discountAmount = promo.type === 'percent' ? (base * promo.value) / 100 : Math.min(promo.value, base);
 
         const newCharges = await BillingService.computeSessionCharge(id, endTime, discountAmount, oldCharge.tip);

@@ -2,9 +2,18 @@ import { Request, Response } from 'express';
 import { prisma } from '../../services/prisma.service';
 import { logger } from '../../utils/logger';
 import { sendDbError } from '../../utils/db-errors';
+import { parseOptionalAmount } from './promo.util';
 
 export const createPromoCode = async (req: Request, res: Response) => {
     const { code, type, value, expiry, usageLimit, applyTo } = req.body;
+    const minInvoice = parseOptionalAmount(req.body.minInvoice);
+    const maxInvoice = parseOptionalAmount(req.body.maxInvoice);
+    if (minInvoice === undefined && req.body.minInvoice !== undefined || maxInvoice === undefined && req.body.maxInvoice !== undefined) {
+        return res.status(400).json({ error: 'Min/max invoice must be non-negative numbers' });
+    }
+    if (minInvoice != null && maxInvoice != null && minInvoice > maxInvoice) {
+        return res.status(400).json({ error: 'Minimum invoice cannot exceed maximum invoice' });
+    }
     try {
         const promo = await prisma.promoCode.create({
             data: {
@@ -14,6 +23,8 @@ export const createPromoCode = async (req: Request, res: Response) => {
                 expiry: expiry ? new Date(expiry) : null,
                 usageLimit,
                 applyTo: applyTo ?? 'both',
+                minInvoice: minInvoice ?? null,
+                maxInvoice: maxInvoice ?? null,
             } as any,
         });
         res.status(201).json(promo);
@@ -70,6 +81,14 @@ export const deletePromoCode = async (req: Request, res: Response) => {
 export const updatePromoCode = async (req: Request, res: Response) => {
     const id = req.params.id as string;
     const { code, type, value, expiry, usageLimit, applyTo, active } = req.body;
+    const minInvoice = parseOptionalAmount(req.body.minInvoice);
+    const maxInvoice = parseOptionalAmount(req.body.maxInvoice);
+    if (minInvoice === undefined && req.body.minInvoice !== undefined || maxInvoice === undefined && req.body.maxInvoice !== undefined) {
+        return res.status(400).json({ error: 'Min/max invoice must be non-negative numbers' });
+    }
+    if (minInvoice != null && maxInvoice != null && minInvoice > maxInvoice) {
+        return res.status(400).json({ error: 'Minimum invoice cannot exceed maximum invoice' });
+    }
     try {
         const updated = await prisma.promoCode.update({
             where: { id },
@@ -80,6 +99,8 @@ export const updatePromoCode = async (req: Request, res: Response) => {
                 ...(expiry !== undefined ? { expiry: expiry ? new Date(expiry) : null } : {}),
                 ...(usageLimit !== undefined ? { usageLimit: parseInt(usageLimit) } : {}),
                 ...(applyTo !== undefined ? { applyTo } : {}),
+                ...(minInvoice !== undefined ? { minInvoice } : {}),
+                ...(maxInvoice !== undefined ? { maxInvoice } : {}),
                 ...(active !== undefined ? { active } : {}),
             } as any,
         });
