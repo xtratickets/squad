@@ -1384,7 +1384,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                     roomId: orderType === 'room' ? roomId : undefined,
                     sessionId: orderType === 'room' ? sessionId : undefined,
                     items: cart.map(c => ({ productId: c.productId, qty: c.qty })),
-                    promoCode: promoDiscount ? promoCode : undefined,
+                    promoCode: promoDiscount && !promoRangeError(promoDiscount, subTotal) ? promoCode : undefined,
                     ...(orderType === 'owner' ? { ownerUserId } : {}),
                 });
                 await adminService.approveOrder(res.data.id);
@@ -1408,7 +1408,8 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
     const calculateTotal = () => {
         const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
         let discountAmt = 0;
-        if (promoDiscount && promoDiscount.applyTo !== 'room') {
+        // Re-check min/max every time: the cart may have changed since the promo was applied
+        if (promoDiscount && promoDiscount.applyTo !== 'room' && !promoRangeError(promoDiscount, subtotal)) {
             if (promoDiscount.type === 'percent') {
                 discountAmt = subtotal * (promoDiscount.value / 100);
             } else {
