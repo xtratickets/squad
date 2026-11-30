@@ -87,6 +87,8 @@ export const adminService = {
     createProduct: (data: CreateProductData | FormData) => api.post<Product>('/products', data),
     updateProduct: (id: string, data: Partial<CreateProductData> | FormData) => api.patch<Product>(`/products/${id}`, data),
     deleteProduct: (id: string) => api.delete(`/products/${id}`),
+    hardDeleteAllProducts: () =>
+        api.post<{ deleted: number }>('/products/hard-delete-all', { confirm: 'DELETE ALL PRODUCTS' }),
     getCategories: () => api.get<Category[]>('/products/categories'),
     createCategory: (data: CreateCategoryData) => api.post<Category>('/products/categories', data),
     deleteCategory: (id: string) => api.delete(`/products/categories/${id}`),

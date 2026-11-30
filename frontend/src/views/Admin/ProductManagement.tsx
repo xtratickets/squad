@@ -194,6 +194,22 @@ const ProductManagement: React.FC = () => {
         }
     };
 
+    const handleHardDeleteAll = async () => {
+        if (!window.confirm('PERMANENTLY delete ALL products, including their sales line items and stock history? This cannot be undone.')) return;
+        const typed = window.prompt('Type DELETE ALL PRODUCTS to confirm');
+        if (typed !== 'DELETE ALL PRODUCTS') return toast.error('Confirmation text did not match');
+        try {
+            const res = await adminService.hardDeleteAllProducts();
+            sel.clear();
+            void loadData();
+            toast.success(`Permanently deleted ${res.data.deleted} products`);
+        } catch (err: unknown) {
+            const msg = err && typeof err === 'object' && 'response' in err
+                ? (err as { response?: { data?: { error?: string } } }).response?.data?.error : undefined;
+            toast.error(msg || 'Error deleting products');
+        }
+    };
+
     const handleBulkDelete = async () => {
         if (!window.confirm(`Delete ${sel.selected.size} product(s)? Products with sales history will be skipped.`)) return;
         await runBulk(sel.ids, id => adminService.deleteProduct(id), 'Deleted');
@@ -400,6 +416,9 @@ const ProductManagement: React.FC = () => {
                     </Button>
                     <Button variant="secondary" size="small" onClick={handleResetStock} icon={<RotateCcw size={16} />} style={{ color: 'var(--danger)' }}>
                         Reset {selectedCategoryId === 'all' ? 'All' : 'Category'} Stock
+                    </Button>
+                    <Button variant="secondary" size="small" onClick={handleHardDeleteAll} icon={<Trash2 size={16} />} style={{ color: 'var(--danger)' }}>
+                        Hard Delete All
                     </Button>
                     <Button onClick={() => setIsCreating(true)} icon={<Plus size={18} />}>
                         Add Product

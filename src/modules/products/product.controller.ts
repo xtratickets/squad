@@ -325,7 +325,34 @@ export const deleteProduct = async (req: Request, res: Response) => {
     }
 };
 
-export const deleteCategory = async (req: Request, res: Response) => {
+// Admin-only: permanently removes EVERY product, including sales line items and stock history.
+export const hardDeleteAllProducts = async (req: any, res: Response) => {
+    if (req.body?.confirm !== 'DELETE ALL PRODUCTS') {
+        return res.status(400).json({ error: 'Confirmation text missing or incorrect' });
+    }
+    try {
+        const images = await prisma.product.findMany({ where: { imageUrl: { not: null } }, select: { imageUrl: true } });
+
+        const [items, movements, products] = await prisma.$transaction([
+            prisma.orderItem.deleteMany({}),
+            prisma.stockMovement.deleteMany({}),
+            prisma.product.deleteMany({}),
+        ]);
+
+        await AuditService.log('Product', 'ALL', 'HARD_DELETE_ALL', req.user.userId, null, {
+            products: products.count, orderItems: items.count, stockMovements: movements.count,
+        });
+
+        // Best-effort image cleanup; DB rows are already gone.
+        await Promise.allSettled(images.map(i => StorageService.deleteFile(i.imageUrl as string)));
+
+        res.json({ deleted: products.count, orderItemsDeleted: items.count, stockMovementsDeleted: movements.count });
+    } catch (error) {
+        sendDbError(res, error, 'Error hard deleting all products', 'product');
+    }
+};
+
+export const deleteCategory =async (req: Request, res: Response) => {
     const id = req.params.id as string;
     try {
         const [products, children] = await Promise.all([
