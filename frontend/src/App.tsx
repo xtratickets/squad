@@ -27,6 +27,8 @@ const getRoleName = (user: User | null): string => {
   return user.role?.name ?? '';
 };
 
+declare const __APP_VERSION__: string;
+
 const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(localStorage.getItem('squad_token'));
   const [user, setUser] = useState<User | null>(JSON.parse(localStorage.getItem('squad_user') || 'null'));
@@ -302,6 +304,7 @@ const App: React.FC = () => {
           <button onClick={handleLogout} className="secondary" style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '10px' }}>
             <LogOut size={16} /> LOGOUT
           </button>
+          <div style={{ color: 'var(--text-muted)', fontSize: '11px', textAlign: 'center', marginTop: '12px', opacity: 0.7 }}>v{__APP_VERSION__}</div>
         </div>
       </aside>
 
