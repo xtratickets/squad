@@ -9,12 +9,6 @@ export interface Role {
     name: string;
 }
 
-export interface PaymentMode {
-    id: string;
-    name: string;
-    active: boolean;
-}
-
 export interface Room {
     id: string;
     name: string;
@@ -90,6 +84,7 @@ export interface Expense {
     id: string;
     amount: number;
     category: string;
+    note?: string | null;
     createdAt: string;
     createdBy?: { username: string };
 }
@@ -183,7 +178,7 @@ export interface ShiftStats {
     sessionsRevenue?: number;
     ordersRevenue?: number;
     tipsTotal?: number;
-    expenses?: any[];
+    expenses?: Expense[];
     totalServiceFees?: number;
     totalTax?: number;
     totalDiscounts?: number;
@@ -217,7 +212,7 @@ export interface SessionOrder {
     createdAt: string;
     ownerUserId?: string | null;
     items: SessionOrderItem[];
-    orderCharge?: { finalTotal: number };
+    orderCharge?: { finalTotal: number } | null;
 }
 
 export interface SessionBilling {
@@ -231,6 +226,8 @@ export interface SessionBilling {
     tax: number;
     tip: number;
     finalTotal: number;
+    itemsTotal?: number;
+    promoCode?: string | null;
 }
 
 export interface SessionDetail {
@@ -255,6 +252,21 @@ export interface RoomStateResponse {
     runningTotal: number;
     unpaidTotal: number;
     ordersOpen: number;
+}
+
+export interface WalletTransaction {
+    id: string;
+    amount: number;
+    createdAt: string;
+    orderId?: string | null;
+    note?: string | null;
+}
+
+export interface Paginated<T> {
+    data: T[];
+    page?: number;
+    totalPages: number;
+    total: number;
 }
 
 export interface SystemSettings {

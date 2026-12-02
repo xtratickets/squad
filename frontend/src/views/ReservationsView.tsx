@@ -5,6 +5,7 @@ import Button from '../components/common/Button';
 import { adminService } from '../services/admin.service';
 import { Clock, Plus } from 'lucide-react';
 import type { Reservation, Room } from '../types';
+import { unwrapList } from '../utils/api';
 import { useSocket } from '../hooks/useSocket';
 import { BookingCalendar } from '../components/common/BookingCalendar';
 import { Input, Select } from '../components/common/FormElements';
@@ -35,7 +36,7 @@ const ReservationsView: React.FC = () => {
             const reservationsData = Array.isArray(resRes.data) ? resRes.data : [];
             setReservations(reservationsData.sort((a: Reservation, b: Reservation) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()));
 
-            const roomsData = roomRes.data && 'data' in roomRes.data ? (roomRes.data as any).data : (Array.isArray(roomRes.data) ? roomRes.data : []);
+            const roomsData = unwrapList<Room>(roomRes.data);
             setRooms(roomsData);
 
             if (roomsData.length > 0 && !formData.roomId) {
@@ -50,6 +51,8 @@ const ReservationsView: React.FC = () => {
 
     useEffect(() => {
         void fetchData();
+        // Load once on mount
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Listen for real-time reservation updates
@@ -99,7 +102,7 @@ const ReservationsView: React.FC = () => {
             await api.patch(`/reservations/${res.id}/status`, { status });
             void fetchData();
             toast.success(`Reservation ${action === 'confirm' ? 'confirmed' : action === 'cancel' ? 'cancelled' : 'checked in'} successfully`);
-        } catch (err) {
+        } catch {
             toast.error('Failed to update reservation status.');
         }
     };

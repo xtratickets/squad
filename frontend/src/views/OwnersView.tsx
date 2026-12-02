@@ -7,6 +7,7 @@ import { adminService } from '../services/admin.service';
 import { roomService } from '../services/room.service';
 import { Wallet, TrendingDown, TrendingUp, CheckCircle, Plus, RefreshCw } from 'lucide-react';
 import type { Room, Shift, PaymentMode } from '../types';
+import { unwrapList, getErrorMessage } from '../utils/api';
 
 interface Props {
     currentShift?: Shift | null;
@@ -96,10 +97,14 @@ const OwnersView: React.FC<Props> = ({ currentShift }) => {
     useEffect(() => {
         void fetchOwners();
         void fetchPaymentModes();
+        // Load once on mount
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
         if (selectedOwner) void fetchWalletHistory(selectedOwner.id);
+        // Refetch only when the selected owner changes
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedOwner?.id]);
 
     const handlePostPay = async () => {
@@ -120,8 +125,8 @@ const OwnersView: React.FC<Props> = ({ currentShift }) => {
             void fetchOwners();
             void fetchWalletHistory(selectedOwner.id);
             toast.success(payMode === 'settle' ? 'Payment posted successfully' : 'Debit added successfully');
-        } catch (err: any) {
-            toast.error(err?.response?.data?.error || 'Failed to post payment');
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to post payment'));
         } finally {
             setPayLoading(false);
         }
@@ -130,8 +135,7 @@ const OwnersView: React.FC<Props> = ({ currentShift }) => {
     const fetchActiveRooms = async () => {
         try {
             const res = await roomService.getRooms();
-            const data = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
-            setActiveRooms(data.filter((r: Room) => r.status === 'occupied'));
+            setActiveRooms(unwrapList<Room>(res.data).filter(r => r.status === 'occupied'));
         } catch (err) {
             console.error(err);
         }
@@ -150,8 +154,8 @@ const OwnersView: React.FC<Props> = ({ currentShift }) => {
             toast.success(`Session assigned to ${selectedOwner.username}. Amount will be deducted when session closes.`);
             setShowAssignModal(false);
             setSelectedRoomId('');
-        } catch (err: any) {
-            toast.error(err?.response?.data?.error || 'Failed to assign session');
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to assign session'));
         } finally {
             setAssignLoading(false);
         }

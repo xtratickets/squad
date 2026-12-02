@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
+import { getErrorMessage } from '../utils/api';
+import type { SessionDetail, SessionOrder, SessionOrderItem, Payment, PaymentMode, Product, Category, Shift } from '../types';
 import GlassPanel from '../components/common/GlassPanel';
 import Modal from '../components/common/Modal';
 import Button from '../components/common/Button';
@@ -15,6 +17,9 @@ import {
     Layers, ShoppingCart, CreditCard, Calendar, Package,
     DollarSign, Clock, Edit3, X, Check, Printer, ChevronLeft, ChevronRight, BarChart3, Percent
 } from 'lucide-react';
+
+type SessionRow = SessionDetail & { staffUsername?: string; closedShiftId?: string | null; openedShiftId?: string | null };
+type OrderRow = SessionOrder & { room?: { name: string }; savingItems?: boolean };
 
 type Tab = 'sessions' | 'orders' | 'payments' | 'reservations' | 'products' | 'expenses' | 'shifts' | 'sales';
 
@@ -32,21 +37,21 @@ const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
 // ─── Sessions Tab ───────────────────────────────────────────────────────────
 
 const SessionsTab: React.FC = () => {
-    const [sessions, setSessions] = useState<any[]>([]);
+    const [sessions, setSessions] = useState<SessionRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const [editing, setEditing] = useState<any | null>(null);
+    const [editing, setEditing] = useState<SessionRow | null>(null);
     const [form, setForm] = useState({ startTime: '', endTime: '' });
-    const [modes, setModes] = useState<any[]>([]);
-    const [paymentSession, setPaymentSession] = useState<any | null>(null); // session whose payments we're editing
-    const [localPayments, setLocalPayments] = useState<any[]>([]);
+    const [modes, setModes] = useState<PaymentMode[]>([]);
+    const [paymentSession, setPaymentSession] = useState<SessionRow | null>(null); // session whose payments we're editing
+    const [localPayments, setLocalPayments] = useState<Payment[]>([]);
     const [savingPayment, setSavingPayment] = useState(false);
     const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
-    const [discountSession, setDiscountSession] = useState<any | null>(null);
+    const [discountSession, setDiscountSession] = useState<SessionRow | null>(null);
     const [promoCode, setPromoCode] = useState('');
     const [savingDiscount, setSavingDiscount] = useState(false);
-    const [pdStep, setPdStep] = useState<{ session: any; newTotal: number } | null>(null);
+    const [pdStep, setPdStep] = useState<{ session: SessionRow; newTotal: number } | null>(null);
     const [pdModeId, setPdModeId] = useState('');
     const [pdAmount, setPdAmount] = useState('');
     const [savingPdPayment, setSavingPdPayment] = useState(false);
@@ -65,9 +70,10 @@ const SessionsTab: React.FC = () => {
         finally { setLoading(false); }
     };
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => { void load(page); }, [page]);
 
-    const openEdit = (s: any) => {
+    const openEdit = (s: SessionRow) => {
         setEditing(s);
         setForm({
             startTime: s.startTime ? new Date(s.startTime).toISOString().slice(0, 16) : '',
@@ -88,12 +94,12 @@ const SessionsTab: React.FC = () => {
         } catch { toast.error('Failed to update session'); }
     };
 
-    const openPayments = (s: any) => {
+    const openPayments = (s: SessionRow) => {
         setPaymentSession(s);
-        setLocalPayments((s.payments ?? []).map((p: any) => ({ ...p })));
+        setLocalPayments((s.payments ?? []).map((p: Payment) => ({ ...p })));
     };
 
-    const saveModeChange = async (payment: any, newModeId: string) => {
+    const saveModeChange = async (payment: Payment, newModeId: string) => {
         setSavingPayment(true);
         try {
             await api.patch(`/payments/${payment.id}`, { modeId: newModeId });
@@ -107,7 +113,7 @@ const SessionsTab: React.FC = () => {
         finally { setSavingPayment(false); }
     };
 
-    const openDiscount = (s: any) => {
+    const openDiscount = (s: SessionRow) => {
         setDiscountSession(s);
         setPromoCode(s.sessionCharge?.promoCode ?? '');
     };
@@ -126,8 +132,8 @@ const SessionsTab: React.FC = () => {
             setDiscountSession(null);
             setPromoCode('');
             void load(page);
-        } catch (err: any) {
-            toast.error(err?.response?.data?.error ?? 'Failed to apply promo code');
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to apply promo code'));
         }
         finally { setSavingDiscount(false); }
     };
@@ -182,7 +188,7 @@ const SessionsTab: React.FC = () => {
                     </div>
                     {localPayments.length === 0
                         ? <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>No payments for this session.</span>
-                        : localPayments.map((p: any) => (
+                        : localPayments.map((p: Payment) => (
                             <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '10px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px' }}>
                                 <span style={{ fontSize: '13px', fontWeight: 600 }}>EGP {Math.round(p.amount ?? 0)}</span>
                                 <select
@@ -195,7 +201,7 @@ const SessionsTab: React.FC = () => {
                                 </select>
                                 {p.receiptUrl && (
                                     <div
-                                        onClick={() => setViewingReceipt(p.receiptUrl)}
+                                        onClick={() => setViewingReceipt(p.receiptUrl ?? null)}
                                         style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                                     >
                                         <img src={p.receiptUrl} alt="Receipt" style={{ height: '28px', width: '28px', objectFit: 'cover', borderRadius: '4px', border: '1px solid var(--border)' }} />
@@ -292,15 +298,15 @@ const SessionsTab: React.FC = () => {
                     searchKey="status"
                     searchPlaceholder="Filter by status..."
                     columns={[
-                        { header: 'Room', key: 'room', render: (s: any) => <span style={{ fontWeight: 600 }}>{s.room?.name ?? '—'}</span> },
-                        { header: 'Staff', key: 'staff', render: (s: any) => <span>{s.staffUsername ?? '—'}</span> },
-                        { header: 'Status', key: 'status', render: (s: any) => <span style={{ color: s.status === 'active' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600 }}>{s.status}</span> },
-                        { header: 'Start', key: 'startTime', render: (s: any) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.startTime).toLocaleString()}</span> },
-                        { header: 'End', key: 'endTime', render: (s: any) => s.endTime ? <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.endTime).toLocaleString()}</span> : <span style={{ color: 'var(--primary)', fontSize: '12px' }}>Active</span> },
+                        { header: 'Room', key: 'room', render: (s: SessionRow) => <span style={{ fontWeight: 600 }}>{s.room?.name ?? '—'}</span> },
+                        { header: 'Staff', key: 'staff', render: (s: SessionRow) => <span>{s.staffUsername ?? '—'}</span> },
+                        { header: 'Status', key: 'status', render: (s: SessionRow) => <span style={{ color: s.status === 'active' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600 }}>{s.status}</span> },
+                        { header: 'Start', key: 'startTime', render: (s: SessionRow) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.startTime).toLocaleString()}</span> },
+                        { header: 'End', key: 'endTime', render: (s: SessionRow) => s.endTime ? <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.endTime).toLocaleString()}</span> : <span style={{ color: 'var(--primary)', fontSize: '12px' }}>Active</span> },
                         {
                             header: 'Total',
                             key: 'total',
-                            render: (s: any) => s.sessionCharge ? (
+                            render: (s: SessionRow) => s.sessionCharge ? (
                                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                                     <span style={{ fontWeight: 600 }}>EGP {Math.round(s.sessionCharge.finalTotal || 0)}</span>
                                     {s.sessionCharge.discount > 0 && (
@@ -311,9 +317,9 @@ const SessionsTab: React.FC = () => {
                                 </div>
                             ) : <span style={{ color: 'var(--text-muted)' }}>—</span>
                         },
-                        { header: 'Payments', key: 'payments', render: (s: any) => <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{(s.payments ?? []).length} paid</span> },
+                        { header: 'Payments', key: 'payments', render: (s: SessionRow) => <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{(s.payments ?? []).length} paid</span> },
                     ]}
-                    actions={(s: any) => (
+                    actions={(s: SessionRow) => (
                         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             <Button size="small" variant="secondary" onClick={() => openEdit(s)}>
                                 <Edit3 size={13} /> Times
@@ -378,16 +384,16 @@ const SessionsTab: React.FC = () => {
 // ─── Orders Tab ─────────────────────────────────────────────────────────────
 
 const OrdersTab: React.FC = () => {
-    const [orders, setOrders] = useState<any[]>([]);
+    const [orders, setOrders] = useState<OrderRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const [editing, setEditing] = useState<any | null>(null);
+    const [editing, setEditing] = useState<OrderRow | null>(null);
     const [editType, setEditType] = useState<'status' | 'items' | null>(null);
     const [newStatus, setNewStatus] = useState('');
-    const [editCart, setEditCart] = useState<any[]>([]);
-    const [products, setProducts] = useState<any[]>([]);
-    const [categories, setCategories] = useState<any[]>([]);
+    const [editCart, setEditCart] = useState<{ productId: string; name: string; price: number; qty: number }[]>([]);
+    const [products, setProducts] = useState<Product[]>([]);
+    const [categories, setCategories] = useState<Category[]>([]);
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
@@ -404,6 +410,7 @@ const OrdersTab: React.FC = () => {
         finally { setLoading(false); }
     };
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => { void load(); }, [page]);
 
     // Initial categories load
@@ -532,7 +539,7 @@ const OrdersTab: React.FC = () => {
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '8px', maxHeight: '180px', overflowY: 'auto', padding: '4px' }}>
                                     {loadingProducts ? (
                                         <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '10px', color: 'var(--text-muted)', fontSize: '12px' }}>Loading...</div>
-                                    ) : products.map((p: any) => (
+                                    ) : products.map((p: Product) => (
                                         <button
                                             key={p.id}
                                             onClick={() => {
@@ -572,8 +579,8 @@ const OrdersTab: React.FC = () => {
                                 toast.success('Order items updated');
                                 setEditing(null);
                                 void load();
-                            } catch (err: any) {
-                                toast.error(err.response?.data?.error || 'Failed to update items');
+                            } catch (err) {
+                                toast.error(getErrorMessage(err, 'Failed to update items'));
                                 setEditing({ ...editing, savingItems: false });
                             }
                         }} loading={editing.savingItems}><Check size={14} /> Save Items</Button>
@@ -587,22 +594,22 @@ const OrdersTab: React.FC = () => {
                     searchKey="status"
                     searchPlaceholder="Filter by status..."
                     columns={[
-                        { header: 'ID', key: 'id', render: (o: any) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{o.id.slice(0, 8)}</span> },
-                        { header: 'Type', key: 'type', render: (o: any) => <span style={{ fontWeight: 600 }}>{o.type}</span> },
-                        { header: 'Status', key: 'status', render: (o: any) => <span style={{ color: statusColor(o.status), fontWeight: 600 }}>{o.status}</span> },
-                        { header: 'Room', key: 'room', render: (o: any) => <span>{o.room?.name ?? '—'}</span> },
-                        { header: 'Items', key: 'items', render: (o: any) => <span style={{ color: 'var(--text-muted)' }}>{o.items?.length ?? 0} item(s)</span> },
-                        { header: 'Total', key: 'total', render: (o: any) => o.orderCharge ? <span style={{ fontWeight: 700 }}>EGP {Math.round(o.orderCharge.finalTotal)}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span> },
-                        { header: 'Date', key: 'createdAt', render: (o: any) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(o.createdAt).toLocaleString()}</span> },
+                        { header: 'ID', key: 'id', render: (o: OrderRow) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{o.id.slice(0, 8)}</span> },
+                        { header: 'Type', key: 'type', render: (o: OrderRow) => <span style={{ fontWeight: 600 }}>{o.type}</span> },
+                        { header: 'Status', key: 'status', render: (o: OrderRow) => <span style={{ color: statusColor(o.status), fontWeight: 600 }}>{o.status}</span> },
+                        { header: 'Room', key: 'room', render: (o: OrderRow) => <span>{o.room?.name ?? '—'}</span> },
+                        { header: 'Items', key: 'items', render: (o: OrderRow) => <span style={{ color: 'var(--text-muted)' }}>{o.items?.length ?? 0} item(s)</span> },
+                        { header: 'Total', key: 'total', render: (o: OrderRow) => o.orderCharge ? <span style={{ fontWeight: 700 }}>EGP {Math.round(o.orderCharge.finalTotal)}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span> },
+                        { header: 'Date', key: 'createdAt', render: (o: OrderRow) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(o.createdAt).toLocaleString()}</span> },
                     ]}
-                    actions={(o: any) => (
+                    actions={(o: OrderRow) => (
                         <div style={{ display: 'flex', gap: '6px' }}>
                             <Button size="small" variant="secondary" onClick={() => { setEditing(o); setNewStatus(o.status); setEditType('status'); }}>
                                 <Edit3 size={13} /> Status
                             </Button>
                             <Button size="small" variant="secondary" onClick={() => {
                                 setEditing(o);
-                                setEditCart((o.items || []).map((i: any) => ({ productId: i.productId, name: i.product?.name || 'Unknown', price: i.unitPrice, qty: i.qty })));
+                                setEditCart((o.items || []).map((i: SessionOrderItem) => ({ productId: i.productId, name: i.product?.name || 'Unknown', price: i.unitPrice, qty: i.qty })));
                                 setEditType('items');
                             }}>
                                 <ShoppingCart size={13} /> Items
@@ -625,12 +632,12 @@ const OrdersTab: React.FC = () => {
 // ─── Payments Tab ────────────────────────────────────────────────────────────
 
 const PaymentsTab: React.FC = () => {
-    const [payments, setPayments] = useState<any[]>([]);
-    const [modes, setModes] = useState<any[]>([]);
+    const [payments, setPayments] = useState<Payment[]>([]);
+    const [modes, setModes] = useState<PaymentMode[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const [editing, setEditing] = useState<any | null>(null);
+    const [editing, setEditing] = useState<Payment | null>(null);
     const [form, setForm] = useState({ amount: '', modeId: '' });
     const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
 
@@ -645,9 +652,10 @@ const PaymentsTab: React.FC = () => {
         finally { setLoading(false); }
     };
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => { void load(); }, [page]);
 
-    const openEdit = (p: any) => {
+    const openEdit = (p: Payment) => {
         setEditing(p);
         setForm({ amount: String(p.amount), modeId: p.modeId });
     };
@@ -687,17 +695,17 @@ const PaymentsTab: React.FC = () => {
                     searchKey="referenceType"
                     searchPlaceholder="Filter by type..."
                     columns={[
-                        { header: 'ID', key: 'id', render: (p: any) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.id.slice(0, 8)}</span> },
-                        { header: 'Mode', key: 'mode', render: (p: any) => <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{p.mode?.name ?? '—'}</span> },
-                        { header: 'Amount', key: 'amount', render: (p: any) => <span style={{ fontWeight: 700 }}>EGP {Math.round(p.amount)}</span> },
-                        { header: 'Ref Type', key: 'referenceType', render: (p: any) => <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{p.referenceType}</span> },
-                        { header: 'Staff', key: 'staff', render: (p: any) => <span style={{ fontSize: '12px' }}>{p.shift?.staff?.username ?? '—'}</span> },
-                        { header: 'Date', key: 'createdAt', render: (p: any) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(p.createdAt).toLocaleString()}</span> },
+                        { header: 'ID', key: 'id', render: (p: Payment) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.id.slice(0, 8)}</span> },
+                        { header: 'Mode', key: 'mode', render: (p: Payment) => <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{p.mode?.name ?? '—'}</span> },
+                        { header: 'Amount', key: 'amount', render: (p: Payment) => <span style={{ fontWeight: 700 }}>EGP {Math.round(p.amount)}</span> },
+                        { header: 'Ref Type', key: 'referenceType', render: (p: Payment) => <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{p.referenceType}</span> },
+                        { header: 'Staff', key: 'staff', render: (p: Payment) => <span style={{ fontSize: '12px' }}>{p.shift?.staff?.username ?? '—'}</span> },
+                        { header: 'Date', key: 'createdAt', render: (p: Payment) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(p.createdAt).toLocaleString()}</span> },
                         {
-                            header: 'Receipt', key: 'receipt', render: (p: any) => p.receiptUrl
+                            header: 'Receipt', key: 'receipt', render: (p: Payment) => p.receiptUrl
                                 ? (
                                     <div
-                                        onClick={() => setViewingReceipt(p.receiptUrl)}
+                                        onClick={() => setViewingReceipt(p.receiptUrl ?? null)}
                                         style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                                     >
                                         <img src={p.receiptUrl} alt="Receipt" style={{ height: '30px', width: '30px', objectFit: 'cover', borderRadius: '4px', border: '1px solid var(--border)' }} />
@@ -706,7 +714,7 @@ const PaymentsTab: React.FC = () => {
                                 : <span style={{ color: 'var(--text-muted)' }}>—</span>
                         },
                     ]}
-                    actions={(p: any) => (
+                    actions={(p: Payment) => (
                         <Button size="small" variant="secondary" onClick={() => openEdit(p)}>
                             <Edit3 size={13} /> Edit
                         </Button>
@@ -742,7 +750,7 @@ const PaymentsTab: React.FC = () => {
 // ─── Shifts Tab ──────────────────────────────────────────────────────────────
 
 const ShiftsTab: React.FC = () => {
-    const [shifts, setShifts] = useState<any[]>([]);
+    const [shifts, setShifts] = useState<Shift[]>([]);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
@@ -757,9 +765,10 @@ const ShiftsTab: React.FC = () => {
         finally { setLoading(false); }
     };
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => { void load(); }, [page]);
 
-    const printShift = (shift: any) => {
+    const printShift = (shift: Shift) => {
         const win = window.open('', '_blank', 'width=400,height=700');
         if (!win) return;
         const stats = shift.stats;
@@ -801,14 +810,14 @@ const ShiftsTab: React.FC = () => {
                     searchKey="status"
                     searchPlaceholder="Filter by status..."
                     columns={[
-                        { header: 'Staff', key: 'staff', render: (s: any) => <span style={{ fontWeight: 600 }}>{s.staff?.username ?? '—'}</span> },
-                        { header: 'Status', key: 'status', render: (s: any) => <span style={{ color: s.status === 'open' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600 }}>{s.status}</span> },
-                        { header: 'Start', key: 'startTime', render: (s: any) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.startTime).toLocaleString()}</span> },
-                        { header: 'End', key: 'endTime', render: (s: any) => s.endTime ? <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.endTime).toLocaleString()}</span> : <span style={{ color: 'var(--primary)', fontSize: '12px' }}>Open</span> },
-                        { header: 'Revenue', key: 'revenue', render: (s: any) => <span style={{ fontWeight: 700 }}>EGP {Math.round(s.stats?.totalRevenue ?? 0)}</span> },
-                        { header: 'Sessions', key: 'sessions', render: (s: any) => <span style={{ color: 'var(--text-muted)' }}>{s.openedSessions?.length ?? 0}</span> },
+                        { header: 'Staff', key: 'staff', render: (s: Shift) => <span style={{ fontWeight: 600 }}>{s.staff?.username ?? '—'}</span> },
+                        { header: 'Status', key: 'status', render: (s: Shift) => <span style={{ color: s.status === 'open' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600 }}>{s.status}</span> },
+                        { header: 'Start', key: 'startTime', render: (s: Shift) => <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.startTime).toLocaleString()}</span> },
+                        { header: 'End', key: 'endTime', render: (s: Shift) => s.endTime ? <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(s.endTime).toLocaleString()}</span> : <span style={{ color: 'var(--primary)', fontSize: '12px' }}>Open</span> },
+                        { header: 'Revenue', key: 'revenue', render: (s: Shift) => <span style={{ fontWeight: 700 }}>EGP {Math.round(s.stats?.totalRevenue ?? 0)}</span> },
+                        { header: 'Sessions', key: 'sessions', render: (s: Shift) => <span style={{ color: 'var(--text-muted)' }}>{s.openedSessions?.length ?? 0}</span> },
                     ]}
-                    actions={(s: any) => (
+                    actions={(s: Shift) => (
                         <Button size="small" variant="secondary" onClick={() => printShift(s)}>
                             <Printer size={13} /> Print
                         </Button>

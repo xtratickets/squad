@@ -1,6 +1,6 @@
 import React from 'react';
 import { Coffee, ReceiptText } from 'lucide-react';
-import type { Shift, SessionDetail, SessionOrder } from '../../types';
+import type { Shift, SessionDetail, SessionOrder, Expense } from '../../types';
 
 interface ShiftReportProps {
     shift: Shift;
@@ -29,7 +29,7 @@ const ShiftReport: React.FC<ShiftReportProps> = ({
     };
 
     if (mode === 'print') {
-        const totalExpenses = shift.stats?.expenses?.reduce((sum: number, e: any) => sum + e.amount, 0) || 0;
+        const totalExpenses = shift.stats?.expenses?.reduce((sum: number, e: Expense) => sum + e.amount, 0) || 0;
         const totalPayments = (shift.paymentsByMode || [])
             .filter(m => m.name.toUpperCase() !== 'WALLET')
             .reduce((sum, m) => sum + m.amount, 0) ||
@@ -126,7 +126,7 @@ const ShiftReport: React.FC<ShiftReportProps> = ({
                 {shift.stats?.expenses && shift.stats.expenses.length > 0 && (
                     <div style={{ borderTop: '1px dashed #000', paddingTop: '10px', marginBottom: '15px' }}>
                         <div style={{ marginBottom: '8px', fontWeight: 'bold', fontSize: '13px' }}>Expenses Details:</div>
-                        {shift.stats.expenses.map((exp: any) => (
+                        {shift.stats.expenses.map((exp: Expense) => (
                             <div key={exp.id} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', fontSize: '11px' }}>
                                 <span>{exp.category} {exp.note ? `- ${exp.note}` : ''}</span>
                                 <span style={{ fontWeight: '600' }}>-{formatCurrency(exp.amount)}</span>
@@ -210,7 +210,7 @@ const ShiftReport: React.FC<ShiftReportProps> = ({
                         <div>
                             <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginBottom: '4px' }}>Expenses</div>
                             <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#d32f2f' }}>
-                                -{formatCurrency(shift.stats.expenses.reduce((s: number, e: any) => s + e.amount, 0))}
+                                -{formatCurrency(shift.stats.expenses.reduce((s: number, e: Expense) => s + e.amount, 0))}
                             </div>
                         </div>
                         <div>
@@ -218,7 +218,7 @@ const ShiftReport: React.FC<ShiftReportProps> = ({
                             <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#00b0ff' }}>
                                 {formatCurrency(
                                     (shift.paymentsByMode?.find(m => m.name.toLowerCase() === 'cash')?.amount || shift.stats?.paymentsCash || 0)
-                                    - shift.stats.expenses.reduce((s: number, e: any) => s + e.amount, 0)
+                                    - shift.stats.expenses.reduce((s: number, e: Expense) => s + e.amount, 0)
                                 )}
                             </div>
                         </div>
@@ -246,27 +246,27 @@ const ShiftReport: React.FC<ShiftReportProps> = ({
                                         <div style={{ fontSize: '13px', fontWeight: '600' }}>{s.room.name}</div>
                                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                             <span>{s.status.toUpperCase()} • {formatDuration(s.startTime, s.endTime)}</span>
-                                            {(s.sessionCharge as any)?.discount > 0 && (
+                                            {s.sessionCharge && s.sessionCharge.discount > 0 && (
                                                 <span style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', fontSize: '10px', padding: '1px 6px', borderRadius: '6px', fontWeight: 700 }}>
-                                                    -{formatCurrency((s.sessionCharge as any).discount)}
+                                                    -{formatCurrency(s.sessionCharge.discount)}
                                                 </span>
                                             )}
-                                            {(s.sessionCharge as any)?.promoCode && (
+                                            {s.sessionCharge?.promoCode && (
                                                 <span style={{ background: 'rgba(139,92,246,0.15)', color: '#a78bfa', fontSize: '10px', padding: '1px 6px', borderRadius: '6px', fontWeight: 700 }}>
-                                                    {(s.sessionCharge as any).promoCode}
+                                                    {s.sessionCharge.promoCode}
                                                 </span>
                                             )}
-                                            {(s.sessionCharge as any)?.tip > 0 && (
+                                            {s.sessionCharge && s.sessionCharge.tip > 0 && (
                                                 <span style={{ background: 'rgba(0,230,118,0.12)', color: 'var(--primary)', fontSize: '10px', padding: '1px 6px', borderRadius: '6px', fontWeight: 700 }}>
-                                                    +{formatCurrency((s.sessionCharge as any).tip)}
+                                                    +{formatCurrency(s.sessionCharge.tip)}
                                                 </span>
                                             )}
                                         </div>
                                     </div>
                                     <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                                        {(s.sessionCharge as any)?.discount > 0 && (
+                                        {s.sessionCharge && s.sessionCharge.discount > 0 && (
                                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '2px' }}>
-                                                After Disc: {formatCurrency(((s.sessionCharge as any).itemsTotal || (s.sessionCharge as any).roomAmount + (s.sessionCharge as any).ordersAmount) - (s.sessionCharge as any).discount)}
+                                                After Disc: {formatCurrency((s.sessionCharge.itemsTotal || s.sessionCharge.roomAmount + s.sessionCharge.ordersAmount) - s.sessionCharge.discount)}
                                             </div>
                                         )}
                                         <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'var(--primary)' }}>

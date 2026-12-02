@@ -38,6 +38,7 @@ interface ShiftStatsReport extends ShiftStats {
 }
 import { useSocket } from '../hooks/useSocket';
 import { BASE_URL, API_URL } from '../services/api';
+import { unwrapList, getErrorMessage } from '../utils/api';
 import Webcam from 'react-webcam';
 
 // ─── Types ─────────────────────────────────────────────────────────
@@ -48,10 +49,13 @@ interface OrderSummary {
     id: string; type: string; status: string; shiftId: string;
     roomId?: string; sessionId?: string;
     room?: { name: string };
+    ownerUserId?: string | null;
     items: { id: string; productId: string; qty: number; unitPrice: number; total: number; product?: { id: string; name: string; price: number } }[];
     createdAt: string;
     orderCharge?: { finalTotal: number } | null;
 }
+type EditableOrder = OrderSummary | SessionOrder;
+
 interface StaffDashboardProps {
     rooms: RoomWithSession[];
     fetchRooms: () => void;
@@ -69,17 +73,11 @@ const promoRangeError = (d: { minInvoice?: number | null; maxInvoice?: number | 
     return null;
 };
 
-const errMsg = (err: unknown, fallback: string) => {
-    if (err && typeof err === 'object' && 'response' in err)
-        return (err as { response?: { data?: { error?: string } } }).response?.data?.error ?? fallback;
-    if (err instanceof Error && err.message) return err.message;
-    return fallback;
-};
 
 function formatElapsed(startIso: string, totalPausedMs: number = 0, isPaused: boolean = false, lastPausedAt?: string | null) {
     const start = new Date(startIso).getTime();
     const now = Date.now();
-    let diffMs = now - start;
+    const diffMs = now - start;
 
     let pausedMs = totalPausedMs || 0;
     if (isPaused && lastPausedAt) {
@@ -114,9 +112,9 @@ const fmt = (n: number) => Math.round(n).toString();
 
 const playNotificationSound = () => {
     try {
-        const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-        if (!AudioContext) return;
-        const ctx = new AudioContext();
+        const AudioCtx: typeof AudioContext | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
         const osc = ctx.createOscillator();
         const gainNode = ctx.createGain();
 
@@ -523,7 +521,7 @@ const RoomCard: React.FC<RoomCardProps> = ({ room, state, onClick, onAddOrder, o
             {/* CTA */}
             {room.status === 'occupied' ? (
                 <button
-                    onClick={(e) => { e.stopPropagation(); isInteractive && onClick(); }}
+                    onClick={(e) => { e.stopPropagation(); if (isInteractive) onClick(); }}
                     style={{
                         marginTop: 'auto',
                         width: '100%',
@@ -566,7 +564,7 @@ interface ReceiptModalProps {
     onConfirm: () => void;
     onClose: () => void;
     onAddOrder: () => void;
-    onEditOrder?: (order: any) => void;
+    onEditOrder?: (order: SessionOrder) => void;
     isAdminViewing?: boolean;
     staffName: string;
     userRole?: string;
@@ -618,15 +616,17 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
                 setSelectedOwnerId(ownerOrder.ownerUserId);
             }
         } catch (err) {
-            setError(errMsg(err, 'Failed to load session or owners'));
+            setError(getErrorMessage(err, 'Failed to load session or owners'));
         } finally {
             setLoading(false);
         }
+        // recalculateAmount is intentionally excluded (it is re-created on every render)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionId, tipInput, promoDiscount]);
 
     useEffect(() => { void loadData(); }, [loadData]);
 
-    const recalculateAmount = (billing: any, discount: { type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both'; minInvoice?: number | null; maxInvoice?: number | null } | null, explicitTip: number = 0) => {
+    const recalculateAmount = (billing: SessionBilling, discount: { type: 'percent' | 'fixed'; value: number; applyTo: 'room' | 'orders' | 'both'; minInvoice?: number | null; maxInvoice?: number | null } | null, explicitTip: number = 0) => {
         let discountAmt = 0;
         if (discount) {
             const rCharge = billing.roomAmount ?? 0;
@@ -661,7 +661,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
             }
         } catch (err) {
             setPromoDiscount(null);
-            setPromoError(errMsg(err, 'Invalid or expired promo code'));
+            setPromoError(getErrorMessage(err, 'Invalid or expired promo code'));
             if (data?.billing) recalculateAmount(data.billing, null, parseFloat(tipInput || '0'));
         } finally {
             setLoadingPromo(false);
@@ -722,7 +722,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
             onConfirm();
             toast.success('Checkout successful!');
         } catch (err) {
-            toast.error(errMsg(err, 'Checkout failed. (Ensure backend handles multiple payments per session if needed)'));
+            toast.error(getErrorMessage(err, 'Checkout failed. (Ensure backend handles multiple payments per session if needed)'));
         } finally {
             setSubmitting(false);
         }
@@ -735,7 +735,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
             toast.success('Session cancelled');
             onConfirm();
         } catch (err) {
-            toast.error(errMsg(err, 'Failed to cancel session'));
+            toast.error(getErrorMessage(err, 'Failed to cancel session'));
         } finally {
             setSubmitting(false);
             setShowCancelConfirm(false);
@@ -752,7 +752,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
             void loadData(); // Reload to see new totals
             setExtraDiscountInput('');
         } catch (err) {
-            toast.error(errMsg(err, 'Failed to update discount'));
+            toast.error(getErrorMessage(err, 'Failed to update discount'));
         } finally {
             setSubmitting(false);
         }
@@ -893,7 +893,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
                                         <div style={{ fontWeight: '700', fontSize: '14px' }}>{roomName}</div>
                                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
                                             {b!.billableMinutes} mins @ EGP {fmt(b!.hourlyPrice)}/hr
-                                            {((s as any).totalPausedMs > 0 || (s as any).isPaused) && (
+                                            {((s?.totalPausedMs ?? 0) > 0 || s?.isPaused) && (
                                                 <div style={{ color: 'var(--primary)', fontWeight: '600', marginTop: '2px' }}>• Paused time excluded</div>
                                             )}
                                         </div>
@@ -950,7 +950,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
 
                                 {(() => {
                                     const discountAmt = baseFinalTotal - finalDue;
-                                    const adjustments = [
+                                    const adjustments: { label: string; value: number; isPromo?: boolean; isInfo?: boolean }[] = [
                                         // Promo line info
                                         ...(promoDiscount ? [{ label: `Promo Code: ${promoCode}`, value: 0, isPromo: true, isInfo: true }] : []),
                                         // Discount value (always show if promo active or discount > 0)
@@ -968,9 +968,9 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
                                         <div className="receipt-summary-box" style={{ borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border)', padding: '12px 16px', marginBottom: '20px' }}>
                                             {adjustments.map((row, i) => (
                                                 <div key={i} className="receipt-row" style={{ fontSize: '12px', marginBottom: i === adjustments.length - 1 ? 0 : '8px' }}>
-                                                    <span style={{ color: (row as any).isPromo ? 'var(--primary)' : 'var(--text-muted)', fontWeight: (row as any).isPromo ? '700' : '500' }}>{row.label}</span>
-                                                    <span className="mono" style={{ color: (row as any).isInfo ? 'var(--primary)' : (row.value < 0 ? 'var(--primary)' : 'var(--text)'), fontWeight: '600' }}>
-                                                        {(row as any).isInfo ? '' : (row.value < 0 ? '-' : '+')} {(row as any).isInfo ? '' : 'EGP '} {(row as any).isInfo ? '' : fmt(Math.abs(row.value))}
+                                                    <span style={{ color: row.isPromo ? 'var(--primary)' : 'var(--text-muted)', fontWeight: row.isPromo ? '700' : '500' }}>{row.label}</span>
+                                                    <span className="mono" style={{ color: row.isInfo ? 'var(--primary)' : (row.value < 0 ? 'var(--primary)' : 'var(--text)'), fontWeight: '600' }}>
+                                                        {row.isInfo ? '' : (row.value < 0 ? '-' : '+')} {row.isInfo ? '' : 'EGP '} {row.isInfo ? '' : fmt(Math.abs(row.value))}
                                                     </span>
                                                 </div>
                                             ))}
@@ -1248,7 +1248,7 @@ interface NewOrderModalProps {
     roomId?: string;
     roomName?: string;
     sessionId?: string;
-    editingOrder?: any;
+    editingOrder?: EditableOrder | null;
     modes?: PaymentMode[];
     onCreated: () => void;
     onClose: () => void;
@@ -1260,7 +1260,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
     const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
     const [users, setUsers] = useState<{ id: string; username: string; walletBalance: number }[]>([]);
     const [cart, setCart] = useState<CartItem[]>(
-        editingOrder?.items?.map((item: any) => ({
+        editingOrder?.items?.map(item => ({
             productId: item.productId,
             name: item.product?.name ?? 'Unknown',
             price: item.unitPrice,
@@ -1284,7 +1284,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
 
     useEffect(() => {
         if (editingOrder) {
-            setOrderType(editingOrder.type as any);
+            setOrderType(editingOrder.type as 'regular' | 'owner' | 'room');
         }
     }, [editingOrder]);
 
@@ -1306,6 +1306,8 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                 setOwnerUserId(uRes.data[0].id);
             }
         }).catch(console.error);
+        // Load once on mount
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Load products when search, category, or page changes
@@ -1341,9 +1343,11 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
 
     useEffect(() => {
         void loadProducts();
+        // Reload only when filters change; loadProducts also depends on `page`
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [debouncedSearch, selectedCategoryId]);
 
-    const addToCart = (p: any) => {
+    const addToCart = (p: { id: string; name: string; price: number }) => {
         setCart(prev => {
             const existing = prev.find(c => c.productId === p.id);
             if (existing) return prev.map(c => c.productId === p.id ? { ...c, qty: c.qty + 1 } : c);
@@ -1398,7 +1402,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
             }
             onCreated();
         } catch (err) {
-            toast.error(errMsg(err, 'Failed to process order'));
+            toast.error(getErrorMessage(err, 'Failed to process order'));
         } finally {
             setSubmitting(false);
             setShowConfirm(false);
@@ -1436,7 +1440,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
             setPromoDiscount(d);
         } catch (err) {
             setPromoDiscount(null);
-            setPromoError(errMsg(err, 'Invalid or expired promo code'));
+            setPromoError(getErrorMessage(err, 'Invalid or expired promo code'));
         } finally {
             setLoadingPromo(false);
         }
@@ -1550,7 +1554,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                                 {([roomId ? 'room' : 'regular', 'owner'] as const).map(t => (
                                     <button
                                         key={t}
-                                        onClick={() => setOrderType(t as any)}
+                                        onClick={() => setOrderType(t)}
                                         style={{
                                             flex: 1, padding: '8px', borderRadius: '8px', fontSize: '12px', fontWeight: '700',
                                             cursor: 'pointer', border: '1px solid',
@@ -1978,22 +1982,16 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
     const [isPrintingShiftReport, setIsPrintingShiftReport] = useState(false);
     const [showDetailedReport, setShowDetailedReport] = useState(false);
     const [roomToOpen, setRoomToOpen] = useState<RoomWithSession | null>(null);
-    const [orderToEdit, setOrderToEdit] = useState<any>(null);
+    const [orderToEdit, setOrderToEdit] = useState<EditableOrder | null>(null);
 
     const augmentedShiftForReport: Shift | null = currentShift ? {
         ...currentShift,
-        staff: { username } as any,
-        stats: shiftStats ? {
-            ...shiftStats,
-            expenses: (shiftStats as any).expenses,
-            totalServiceFees: (shiftStats as any).totalServiceFees,
-            totalTax: (shiftStats as any).totalTax,
-            totalDiscounts: (shiftStats as any).totalDiscounts,
-        } : undefined,
-        paymentsByMode: (shiftStats as any)?.paymentsByMode || [],
+        staff: { username },
+        stats: shiftStats ?? undefined,
+        paymentsByMode: shiftStats?.paymentsByMode || [],
         openedSessions: shiftStats?.sessions?.map(s => ({
             id: s.id,
-            room: { name: s.roomName } as any,
+            room: { name: s.roomName },
             startTime: s.startTime,
             endTime: s.endTime,
             status: 'closed',
@@ -2002,9 +2000,9 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
                 roomAmount: s.roomAmount,
                 ordersAmount: s.ordersAmount,
                 discount: s.discount
-            } as any
-        })) as any,
-        orders: orders as any // Standalone orders
+            }
+        })) as unknown as SessionDetail[], // Partial session data: only the fields the report renders
+        orders // Standalone orders
     } : null;
 
     const handlePrintShiftReport = () => {
@@ -2079,7 +2077,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
 
     useSocket(BASE_URL, (type, data) => {
         if (type === 'order_update' || type === 'order_notification' || type === 'order.created' || type === 'order.approved' || type === 'order.updated' || type === 'order.cancelled') {
-            const isNewPending = type === 'order.created' || type === 'order_notification' || (data && (data as any).status === 'pending');
+            const isNewPending = type === 'order.created' || type === 'order_notification' || (data && (data as { status?: string }).status === 'pending');
             if (isNewPending) {
                 playNotificationSound();
             }
@@ -2106,8 +2104,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
             const statsRes = await roomService.getShiftStats(currentShift.id);
             setShiftStats(statsRes.data as ShiftStatsReport);
             const paymentsRes = await adminService.getPayments();
-            const payload = paymentsRes.data as any;
-            const pData: Payment[] = Array.isArray(payload) ? payload : (payload.data || []);
+            const pData = unwrapList<Payment>(paymentsRes.data);
             setRecentPayments(pData.filter(p => p.shiftId === currentShift.id).slice(0, 10));
         } catch (err) {
             console.error('Failed to fetch shift stats', err);
@@ -2144,7 +2141,6 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
         } catch (err) {
             console.error('Failed to fetch orders', err);
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentShift, ordersPage, ordersStatusFilter]);
 
     useEffect(() => {
@@ -2178,7 +2174,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
             void fetchRooms();
             void fetchRoomStates();
         } catch (err) {
-            toast.error(errMsg(err, 'Failed to cancel session'));
+            toast.error(getErrorMessage(err, 'Failed to cancel session'));
         }
     };
 
@@ -2199,7 +2195,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
             localStorage.setItem('squad_shift', JSON.stringify(shift));
             toast.success('Shift opened successfully');
         } catch (err: unknown) {
-            toast.error(errMsg(err, 'Error opening shift'));
+            toast.error(getErrorMessage(err, 'Error opening shift'));
         } finally { setLoadingShiftAction(false); }
     };
 
@@ -2215,7 +2211,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
             setShiftStats(null);
             toast.success('Shift closed successfully');
         } catch (err: unknown) {
-            toast.error(errMsg(err, 'Error closing shift'));
+            toast.error(getErrorMessage(err, 'Error closing shift'));
         } finally { setLoadingShiftAction(false); }
     };
 
@@ -2248,7 +2244,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
             fetchRooms();
             toast.success(`Session started in ${roomToOpen.name}`);
         } catch (err: unknown) {
-            toast.error(errMsg(err, 'Error starting session'));
+            toast.error(getErrorMessage(err, 'Error starting session'));
         } finally {
             setRoomToOpen(null);
         }
@@ -2266,7 +2262,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
             }
             fetchRooms();
         } catch (err: unknown) {
-            toast.error(errMsg(err, 'Error toggling pause'));
+            toast.error(getErrorMessage(err, 'Error toggling pause'));
         }
     };
 
@@ -2379,7 +2375,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
                             <StatCard
                                 icon="EGP"
                                 label="Expenses (Shift)"
-                                value={`-EGP ${fmt(shiftStats.expenses.reduce((s: number, e: any) => s + e.amount, 0))}`}
+                                value={`-EGP ${fmt(shiftStats.expenses.reduce((s, e) => s + e.amount, 0))}`}
                                 color="#d32f2f"
                             />
                             <StatCard
@@ -2387,7 +2383,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
                                 label="Cash on Hand"
                                 value={`EGP ${fmt(
                                     (shiftStats?.paymentsByMode?.find(m => m.name.toLowerCase() === 'cash')?.amount || shiftStats?.paymentsCash || 0)
-                                    - shiftStats.expenses.reduce((s: number, e: any) => s + e.amount, 0)
+                                    - shiftStats.expenses.reduce((s, e) => s + e.amount, 0)
                                 )}`}
                                 color="#00b0ff"
                             />
@@ -2576,7 +2572,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
                         onCancel={id => void handleCancelOrder(id)}
                         onEdit={(order) => {
                             setOrderToEdit(order);
-                            setOrderRoom({ id: order.roomId, name: order.room?.name } as any);
+                            setOrderRoom(order.roomId ? ({ id: order.roomId, name: order.room?.name ?? '' } as RoomWithSession) : null);
                             setShowNewOrderModal(true);
                         }}
                         onNewOrder={() => setShowNewOrderModal(true)}

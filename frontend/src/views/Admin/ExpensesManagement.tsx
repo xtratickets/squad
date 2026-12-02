@@ -10,6 +10,7 @@ import BulkActionBar from '../../components/common/BulkActionBar';
 import ExportButtons from '../../components/common/ExportButtons';
 import { useSelection, runBulk } from '../../hooks/useSelection';
 import type { Expense, Shift } from '../../types';
+import { unwrapList } from '../../utils/api';
 
 const ExpensesManagement: React.FC = () => {
     const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -31,8 +32,7 @@ const ExpensesManagement: React.FC = () => {
                 adminService.getShifts(),
             ]);
             setExpenses(eRes.data);
-            const shiftsData = (sRes.data as any).data || sRes.data;
-            const activeShifts = Array.isArray(shiftsData) ? shiftsData.filter((s: Shift) => s.status === 'open') : [];
+            const activeShifts = unwrapList<Shift>(sRes.data).filter(s => s.status === 'open');
             setShifts(activeShifts);
             if (activeShifts.length > 0 && !formData.shiftId) {
                 setFormData(prev => ({ ...prev, shiftId: activeShifts[0].id }));

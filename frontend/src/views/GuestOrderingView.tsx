@@ -4,7 +4,8 @@ import GlassPanel from '../components/common/GlassPanel';
 import Button from '../components/common/Button';
 import { Search, ShoppingCart, Plus, Minus, X, PackageOpen, Coffee } from 'lucide-react';
 import { useSocket } from '../hooks/useSocket';
-import type { Category, Product, SessionOrder as Order, SystemSettings } from '../types';
+import type { Category, Product, Room, SessionDetail, SessionOrder as Order, SystemSettings } from '../types';
+import { getErrorMessage } from '../utils/api';
 import { BASE_URL } from '../services/api';
 
 interface CartItem extends Product {
@@ -12,7 +13,7 @@ interface CartItem extends Product {
 }
 
 const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettings }> = ({ roomId, systemSettings }) => {
-    const [sessionData, setSessionData] = useState<any>(null); // { session: Session, room: Room }
+    const [sessionData, setSessionData] = useState<{ session: SessionDetail; room: Room } | null>(null);
     const [categories, setCategories] = useState<Category[]>([]);
     const [activeCat, setActiveCat] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -41,9 +42,10 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
             const cats = menuRes.data as Category[];
             setCategories(cats);
             if (cats.length > 0 && !activeCat) setActiveCat(cats[0].id);
-        } catch (err: any) {
+        } catch (err) {
             console.error('Failed to load guest session or menu', err);
-            if (err?.response?.status === 400 || err?.response?.status === 404) {
+            const status = (err as { response?: { status?: number } })?.response?.status;
+            if (status === 400 || status === 404) {
                 setSessionData(null); // No active session
             }
         } finally {
@@ -119,8 +121,8 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
             setIsCartOpen(false);
             setActiveTab('orders');
             void fetchData();
-        } catch (err: any) {
-            toast.error(err.response?.data?.error || 'Failed to place order.');
+        } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to place order.'));
         } finally {
             setSubmitting(false);
         }
@@ -303,11 +305,11 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
                                             </div>
                                         </div>
                                         <div style={{ fontWeight: '800', fontSize: isMobile ? '16px' : '18px' }}>
-                                            EGP {(order.orderCharge as any)?.finalTotal ?? order.items?.reduce((sum, i) => sum + i.total, 0) ?? 0}
+                                            EGP {order.orderCharge?.finalTotal ?? order.items?.reduce((sum, i) => sum + i.total, 0) ?? 0}
                                         </div>
                                     </div>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                        {order.items?.map((item: any) => (
+                                        {order.items?.map(item => (
                                             <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: isMobile ? '13px' : '14px' }}>
                                                 <div><span style={{ color: 'var(--text-muted)', marginRight: '8px' }}>{item.qty}x</span> {item.product?.name}</div>
                                                 <div style={{ opacity: 0.8 }}>EGP {item.total}</div>

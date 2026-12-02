@@ -73,7 +73,7 @@ const DetailDialog: React.FC<{
                         <div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '2px' }}>Room</div>
                             <div style={{ fontSize: '15px', fontWeight: '600' }}>
-                                {(res as any).room?.name || 'Unknown Room'}
+                                {res.room?.name || 'Unknown Room'}
                             </div>
                         </div>
                     </div>
@@ -99,8 +99,8 @@ const DetailDialog: React.FC<{
                         </div>
                         <div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '2px' }}>Guest Name</div>
-                            <div style={{ fontSize: '15px', fontWeight: '600', color: (res as any).guestName ? 'var(--text)' : 'var(--text-muted)' }}>
-                                {(res as any).guestName || 'Not provided'}
+                            <div style={{ fontSize: '15px', fontWeight: '600', color: res.guestName ? 'var(--text)' : 'var(--text-muted)' }}>
+                                {res.guestName || 'Not provided'}
                             </div>
                         </div>
                     </div>
@@ -112,21 +112,21 @@ const DetailDialog: React.FC<{
                         </div>
                         <div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '2px' }}>Phone</div>
-                            <div style={{ fontSize: '15px', fontWeight: '600', color: (res as any).guestPhone ? 'var(--text)' : 'var(--text-muted)' }}>
-                                {(res as any).guestPhone || 'Not provided'}
+                            <div style={{ fontSize: '15px', fontWeight: '600', color: res.guestPhone ? 'var(--text)' : 'var(--text-muted)' }}>
+                                {res.guestPhone || 'Not provided'}
                             </div>
                         </div>
                     </div>
 
                     {/* Notes */}
-                    {(res as any).note && (
+                    {res.note && (
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                             <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', flexShrink: 0 }}>
                                 <FileText size={16} color="var(--text-muted)" />
                             </div>
                             <div>
                                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '2px' }}>Notes</div>
-                                <div style={{ fontSize: '14px', lineHeight: 1.5, color: 'var(--text)' }}>{(res as any).note}</div>
+                                <div style={{ fontSize: '14px', lineHeight: 1.5, color: 'var(--text)' }}>{res.note}</div>
                             </div>
                         </div>
                     )}
@@ -342,7 +342,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                                                     e.stopPropagation();
                                                     if (!isGuest || isAdmin) setSelectedRes(res);
                                                 }}
-                                                title={`${(res as any).guestName || 'Guest'} — Click for details`}
+                                                title={`${res.guestName || 'Guest'} — Click for details`}
                                                 style={{
                                                     position: 'absolute',
                                                     top: '4px', bottom: '4px',
@@ -382,9 +382,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                                                 <div style={{ fontSize: isMobile ? '9px' : '10px', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>
                                                     {rStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {isOpenTimed ? '??:??' : rEnd.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
-                                                {!isMobile && (res as any).guestName && (
+                                                {!isMobile && res.guestName && (
                                                     <div style={{ fontSize: '9px', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '1px', fontWeight: '600' }}>
-                                                        {(res as any).guestName}
+                                                        {res.guestName}
                                                     </div>
                                                 )}
                                             </div>

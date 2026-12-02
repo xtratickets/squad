@@ -375,7 +375,7 @@ const App: React.FC = () => {
         )}
         {activeView === 'orders' && <OrdersView rooms={rooms} currentShift={currentShift} />}
         {activeView === 'owners' && <OwnersView currentShift={currentShift} />}
-        {activeView === 'owner-dashboard' && <OwnerDashboardView user={user!} />}
+        {activeView === 'owner-dashboard' && <OwnerDashboardView />}
         {activeView === 'reservations' && <ReservationsView />}
         {activeView === 'history' && <ShiftHistoryView user={user} />}
         {activeView === 'admin' && getRoleName(user) === 'ADMIN' && <AdminDashboard />}

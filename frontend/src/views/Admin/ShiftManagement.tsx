@@ -6,7 +6,7 @@ import DataTable from '../../components/common/DataTable';
 import Button from '../../components/common/Button';
 import GlassPanel from '../../components/common/GlassPanel';
 import { Input } from '../../components/common/FormElements';
-import type { Shift } from '../../types';
+import type { Shift, Paginated } from '../../types';
 
 const ShiftManagement: React.FC = () => {
     const [shifts, setShifts] = useState<Shift[]>([]);
@@ -23,13 +23,13 @@ const ShiftManagement: React.FC = () => {
         setLoading(true);
         try {
             const res = await adminService.getShifts({ page, pageSize });
-            const payload = res.data as any;
-            if (payload && typeof payload === 'object' && 'data' in payload) {
+            const payload = res.data as Paginated<Shift> | Shift[];
+            if (!Array.isArray(payload)) {
                 setShifts(payload.data);
                 setTotalPages(payload.totalPages);
                 setTotalRecords(payload.total);
             } else {
-                setShifts(payload as Shift[]);
+                setShifts(payload);
             }
         } catch (err) {
             console.error('Error fetching shifts', err);

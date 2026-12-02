@@ -10,6 +10,7 @@ import BulkActionBar from '../../components/common/BulkActionBar';
 import ExportButtons from '../../components/common/ExportButtons';
 import { useSelection, runBulk } from '../../hooks/useSelection';
 import type { Salary, User, Shift } from '../../types';
+import { unwrapList } from '../../utils/api';
 
 const SalaryManagement: React.FC = () => {
     const [salaries, setSalaries] = useState<Salary[]>([]);
@@ -42,8 +43,7 @@ const SalaryManagement: React.FC = () => {
             setTotalSalaries(salRes.data.total || 0);
 
             setUsers(uRes.data?.data || uRes.data);
-            const shiftsArray = (shRes.data as any).data || shRes.data;
-            const activeShifts = shiftsArray.filter((s: Shift) => s.status === 'open');
+            const activeShifts = unwrapList<Shift>(shRes.data).filter(s => s.status === 'open');
             setShifts(activeShifts);
             if ((uRes.data?.data || uRes.data).length > 0 && !formData.staffId) {
                 setFormData(prev => ({ ...prev, staffId: (uRes.data?.data || uRes.data)[0].id }));

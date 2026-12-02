@@ -2,19 +2,17 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import GlassPanel from '../components/common/GlassPanel';
 import api from '../services/api';
-import type { User, SessionOrder, SessionDetail } from '../types';
+import { getErrorMessage } from '../utils/api';
+import type { SessionOrder, SessionDetail, WalletTransaction } from '../types';
+import type { LucideIcon } from 'lucide-react';
 import { TrendingUp, TrendingDown, Clock, ShoppingCart, History } from 'lucide-react';
 
-interface OwnerDashboardViewProps {
-    user: User;
-}
-
-export default function OwnerDashboardView({ }: OwnerDashboardViewProps) {
+export default function OwnerDashboardView() {
     const [data, setData] = useState<{
         balance: number;
         orders: SessionOrder[];
         sessions: SessionDetail[];
-        transactions: any[];
+        transactions: WalletTransaction[];
     } | null>(null);
     const [loading, setLoading] = useState(true);
     const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
@@ -31,9 +29,9 @@ export default function OwnerDashboardView({ }: OwnerDashboardViewProps) {
             setLoading(true);
             const res = await api.get('/owners/dashboard');
             setData(res.data);
-        } catch (error: any) {
+        } catch (error) {
             console.error('Failed to load owner dashboard:', error);
-            toast.error(error.response?.data?.error || 'Failed to load dashboard data');
+            toast.error(getErrorMessage(error, 'Failed to load dashboard data'));
         } finally {
             setLoading(false);
         }
@@ -43,7 +41,6 @@ export default function OwnerDashboardView({ }: OwnerDashboardViewProps) {
 
     useEffect(() => {
         fetchData();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     if (loading) {
@@ -52,7 +49,7 @@ export default function OwnerDashboardView({ }: OwnerDashboardViewProps) {
 
     if (!data) return null;
 
-    const TabButton = ({ id, label, icon: Icon }: { id: typeof activeTab, label: string, icon: any }) => (
+    const TabButton = ({ id, label, icon: Icon }: { id: typeof activeTab, label: string, icon: LucideIcon }) => (
         <button
             onClick={() => setActiveTab(id)}
             style={{
@@ -178,7 +175,7 @@ export default function OwnerDashboardView({ }: OwnerDashboardViewProps) {
                                         <div style={{ fontWeight: '800', color: 'var(--primary)' }}>{formatCurrency(o.orderCharge?.finalTotal || 0)}</div>
                                     </div>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                        {o.items?.map((item: any) => (
+                                        {o.items?.map(item => (
                                             <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
                                                 <span>{item.qty}x {item.product?.name}</span>
                                                 <span style={{ opacity: 0.7 }}>{formatCurrency(item.total)}</span>

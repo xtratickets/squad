@@ -6,6 +6,7 @@ import GlassPanel from '../components/common/GlassPanel';
 import Button from '../components/common/Button';
 import { Input } from '../components/common/FormElements';
 import api from '../services/api';
+import { getErrorMessage } from '../utils/api';
 import { RefreshCw } from 'lucide-react';
 import type { Product, Category, Room, Shift, PaymentMode } from '../types';
 
@@ -20,12 +21,6 @@ interface OrdersViewProps {
     rooms: Room[];
     currentShift: Shift | null;
 }
-
-const errMsg = (err: unknown, fallback: string) => {
-    if (err && typeof err === 'object' && 'response' in err)
-        return (err as { response?: { data?: { error?: string } } }).response?.data?.error ?? fallback;
-    return fallback;
-};
 
 const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
     const [products, setProducts] = useState<Product[]>([]);
@@ -166,7 +161,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
             toast.success('Order placed successfully');
             setCart([]);
         } catch (err: unknown) {
-            toast.error(errMsg(err, 'Order failed'));
+            toast.error(getErrorMessage(err, 'Order failed'));
         } finally {
             setSubmitting(false);
         }

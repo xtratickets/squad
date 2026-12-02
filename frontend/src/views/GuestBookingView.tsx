@@ -4,6 +4,7 @@ import GlassPanel from '../components/common/GlassPanel';
 import Button from '../components/common/Button';
 import { Clock, Plus } from 'lucide-react';
 import type { Reservation, Room, SystemSettings } from '../types';
+import { unwrapList } from '../utils/api';
 import { useSocket } from '../hooks/useSocket';
 import { BookingCalendar } from '../components/common/BookingCalendar';
 import { Input, Select } from '../components/common/FormElements';
@@ -44,7 +45,7 @@ const GuestBookingView: React.FC<{ systemSettings: SystemSettings }> = ({ system
             const reservationsData = Array.isArray(resRes.data) ? resRes.data : [];
             setReservations(reservationsData.sort((a: Reservation, b: Reservation) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()));
 
-            const roomsData = roomRes.data && 'data' in roomRes.data ? (roomRes.data as any).data : (Array.isArray(roomRes.data) ? roomRes.data : []);
+            const roomsData = unwrapList<Room>(roomRes.data);
             setRooms(roomsData);
 
             if (roomsData.length > 0 && !formData.roomId) {
@@ -59,6 +60,8 @@ const GuestBookingView: React.FC<{ systemSettings: SystemSettings }> = ({ system
 
     useEffect(() => {
         void fetchData();
+        // Load once on mount
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Listen for real-time reservation updates

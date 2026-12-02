@@ -7,6 +7,7 @@ import Button from '../../components/common/Button';
 import { Input, Select } from '../../components/common/FormElements';
 import GlassPanel from '../../components/common/GlassPanel';
 import type { Reservation, Room } from '../../types';
+import { unwrapList } from '../../utils/api';
 
 const ReservationsManagement: React.FC = () => {
     const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -30,7 +31,7 @@ const ReservationsManagement: React.FC = () => {
                 adminService.getRooms(),
             ]);
             setReservations(resRes.data);
-            const roomsData = roomRes.data && 'data' in roomRes.data ? (roomRes.data as any).data : (Array.isArray(roomRes.data) ? roomRes.data : []);
+            const roomsData = unwrapList<Room>(roomRes.data);
             setRooms(roomsData);
             if (roomsData.length > 0 && !formData.roomId) {
                 setFormData(prev => ({ ...prev, roomId: roomsData[0].id }));
@@ -42,7 +43,9 @@ const ReservationsManagement: React.FC = () => {
         }
     };
 
-    useEffect(() => { loadData(); }, []);
+    // Load once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => { void loadData(); }, []);
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();

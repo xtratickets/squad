@@ -39,6 +39,7 @@ const RoomManagement: React.FC = () => {
     };
 
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => { void loadRooms(); }, [page]);
 
     const handleCreate = async (e: React.FormEvent) => {

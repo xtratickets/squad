@@ -3,7 +3,7 @@ import GlassPanel from '../components/common/GlassPanel';
 import Modal from '../components/common/Modal';
 import { adminService } from '../services/admin.service';
 import { History, Calendar, Clock, ChevronDown, ChevronUp, Coffee, ReceiptText, Printer, X, Edit, Check } from 'lucide-react';
-import type { Shift, User, SessionDetail, SessionOrder } from '../types';
+import type { Shift, User, SessionDetail, SessionOrder, Payment, PaymentMode } from '../types';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import ShiftReport from '../components/common/ShiftReport';
@@ -11,12 +11,12 @@ import ShiftReport from '../components/common/ShiftReport';
 // ─── Inline Payments Editor ─────────────────────────────────────────────────
 
 interface PaymentsEditorProps {
-    payments: any[];
+    payments: Payment[];
     onUpdated: () => void;
 }
 
 const PaymentsEditor: React.FC<PaymentsEditorProps> = ({ payments, onUpdated }) => {
-    const [modes, setModes] = useState<any[]>([]);
+    const [modes, setModes] = useState<PaymentMode[]>([]);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [selectedModeId, setSelectedModeId] = useState('');
     const [saving, setSaving] = useState(false);
@@ -28,12 +28,12 @@ const PaymentsEditor: React.FC<PaymentsEditorProps> = ({ payments, onUpdated }) 
         api.get('/payments/modes').then(r => setModes(r.data ?? [])).catch(() => { });
     }, []);
 
-    const startEdit = (p: any) => {
+    const startEdit = (p: Payment) => {
         setEditingId(p.id);
         setSelectedModeId(p.modeId ?? '');
     };
 
-    const save = async (p: any) => {
+    const save = async (p: Payment) => {
         setSaving(true);
         try {
             await api.patch(`/payments/${p.id}`, { modeId: selectedModeId });
@@ -90,7 +90,7 @@ const PaymentsEditor: React.FC<PaymentsEditorProps> = ({ payments, onUpdated }) 
                                 <span>{p.mode?.name || 'Unknown'}</span>
                                 {p.receiptUrl && (
                                     <div
-                                        onClick={() => setViewingReceipt(p.receiptUrl)}
+                                        onClick={() => setViewingReceipt(p.receiptUrl ?? null)}
                                         style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                                         title="View Receipt"
                                     >
@@ -383,9 +383,9 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
                     {((printingSession?.orders && printingSession.orders.length > 0) || (printingOrder)) && (
                         <div style={{ marginBottom: '20px' }}>
                             <div style={{ fontSize: '10px', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '8px' }}>Orders</div>
-                            {(printingSession?.orders || [printingOrder]).map((order: any) => (
+                            {(printingSession?.orders ?? (printingOrder ? [printingOrder] : [])).map(order => (
                                 <div key={order.id} style={{ marginBottom: '4px' }}>
-                                    {order.items?.map((item: any) => (
+                                    {order.items?.map(item => (
                                         <div key={item.id} className="receipt-row" style={{ fontSize: '12px' }}>
                                             <div style={{ flex: 1 }}>
                                                 <div>{item.product?.name || 'Item'}</div>
@@ -484,49 +484,49 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
 
                         {/* Charge Breakdown — shows when discount, tip, or promo code is present */}
                         {viewSession.sessionCharge && (
-                            (viewSession.sessionCharge as any).discount > 0 ||
-                            (viewSession.sessionCharge as any).tip > 0 ||
-                            (viewSession.sessionCharge as any).promoCode ||
-                            ((viewSession.sessionCharge as any).serviceFee || 0) > 0 ||
-                            ((viewSession.sessionCharge as any).tax || 0) > 0
+                            viewSession.sessionCharge.discount > 0 ||
+                            viewSession.sessionCharge.tip > 0 ||
+                            viewSession.sessionCharge.promoCode ||
+                            (viewSession.sessionCharge.serviceFee || 0) > 0 ||
+                            (viewSession.sessionCharge.tax || 0) > 0
                         ) && (
                                 <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px', marginBottom: '20px', fontSize: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                     <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '4px' }}>Charge Breakdown</div>
 
                                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                         <span style={{ color: 'var(--text-muted)' }}>Subtotal (Room + Orders)</span>
-                                        <span>{formatCurrency(((viewSession.sessionCharge as any).roomAmount || 0) + ((viewSession.sessionCharge as any).ordersAmount || 0))}</span>
+                                        <span>{formatCurrency((viewSession.sessionCharge.roomAmount || 0) + (viewSession.sessionCharge.ordersAmount || 0))}</span>
                                     </div>
 
-                                    {(viewSession.sessionCharge as any).promoCode && (
+                                    {viewSession.sessionCharge.promoCode && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Promo Code</span>
                                             <span style={{ background: 'rgba(139,92,246,0.15)', color: '#a78bfa', fontSize: '11px', padding: '2px 10px', borderRadius: '8px', fontWeight: 700 }}>
-                                                {(viewSession.sessionCharge as any).promoCode}
+                                                {viewSession.sessionCharge.promoCode}
                                             </span>
                                         </div>
                                     )}
 
-                                    {((viewSession.sessionCharge as any).discount > 0 || (viewSession.sessionCharge as any).promoCode) && (
+                                    {(viewSession.sessionCharge.discount > 0 || viewSession.sessionCharge.promoCode) && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                                             <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                 <span style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', fontSize: '11px', padding: '1px 8px', borderRadius: '8px', fontWeight: 700 }}>DISCOUNT</span>
                                             </span>
-                                            <span style={{ color: '#f87171', fontWeight: 600 }}>-{formatCurrency((viewSession.sessionCharge as any).discount || 0)}</span>
+                                            <span style={{ color: '#f87171', fontWeight: 600 }}>-{formatCurrency(viewSession.sessionCharge.discount || 0)}</span>
                                         </div>
                                     )}
 
-                                    {((viewSession.sessionCharge as any).serviceFee || 0) > 0 && (
+                                    {(viewSession.sessionCharge.serviceFee || 0) > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                                             <span style={{ color: 'var(--text-muted)' }}>Service Fee</span>
-                                            <span>{formatCurrency((viewSession.sessionCharge as any).serviceFee)}</span>
+                                            <span>{formatCurrency(viewSession.sessionCharge.serviceFee)}</span>
                                         </div>
                                     )}
 
-                                    {((viewSession.sessionCharge as any).tax || 0) > 0 && (
+                                    {(viewSession.sessionCharge.tax || 0) > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                                             <span style={{ color: 'var(--text-muted)' }}>Tax</span>
-                                            <span>{formatCurrency((viewSession.sessionCharge as any).tax)}</span>
+                                            <span>{formatCurrency(viewSession.sessionCharge.tax)}</span>
                                         </div>
                                     )}
 
@@ -534,7 +534,7 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
                                         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                             <span style={{ background: 'rgba(0,230,118,0.12)', color: 'var(--primary)', fontSize: '11px', padding: '1px 8px', borderRadius: '8px', fontWeight: 700 }}>TIP</span>
                                         </span>
-                                        <span style={{ color: 'var(--primary)', fontWeight: 600 }}>+{formatCurrency((viewSession.sessionCharge as any).tip || 0)}</span>
+                                        <span style={{ color: 'var(--primary)', fontWeight: 600 }}>+{formatCurrency(viewSession.sessionCharge.tip || 0)}</span>
                                     </div>
 
                                     <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: '8px', fontWeight: 700 }}>
@@ -547,7 +547,7 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
                         {viewSession.payments && viewSession.payments.length > 0 && (
                             <PaymentsEditor payments={viewSession.payments} onUpdated={() => {
                                 // Re-fetch the session to show updated mode
-                                setViewSession((prev: any) => prev ? { ...prev } : null);
+                                setViewSession(prev => prev ? { ...prev } : null);
                             }} />
                         )}
 

@@ -178,7 +178,7 @@ const PromoCodeManagement: React.FC = () => {
                         <label style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '8px' }}>APPLIES TO</label>
                         <div style={{ display: 'flex', gap: '8px' }}>
                             {APPLY_OPTIONS.map(opt => (
-                                <button key={opt.value} onClick={() => setForm(f => ({ ...f, applyTo: opt.value as any }))}
+                                <button key={opt.value} onClick={() => setForm(f => ({ ...f, applyTo: opt.value as typeof f.applyTo }))}
                                     style={{ flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', background: form.applyTo === opt.value ? opt.color : 'rgba(255,255,255,0.04)', color: form.applyTo === opt.value ? opt.textColor : 'var(--text-muted)', border: `1px solid ${form.applyTo === opt.value ? opt.textColor : 'var(--border)'}`, transition: 'all 0.2s' }}>
                                     {opt.label}
                                 </button>

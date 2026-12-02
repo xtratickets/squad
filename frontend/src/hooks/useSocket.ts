@@ -31,6 +31,5 @@ export const useSocket = (url: string, onUpdate?: (type: string, data: unknown) 
             socketRef.current = null;
         };
         // Only reconnect if the URL changes — not the callback
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [url]);
 };

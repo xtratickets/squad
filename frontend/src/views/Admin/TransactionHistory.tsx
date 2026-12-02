@@ -4,7 +4,7 @@ import { Receipt, ArrowRight, Wallet, CreditCard, Banknote, ChevronLeft, Chevron
 import DataTable from '../../components/common/DataTable';
 import Button from '../../components/common/Button';
 import ExportButtons from '../../components/common/ExportButtons';
-import type { Payment } from '../../types';
+import type { Payment, Paginated } from '../../types';
 
 const TransactionHistory: React.FC = () => {
     const [payments, setPayments] = useState<Payment[]>([]);
@@ -22,13 +22,13 @@ const TransactionHistory: React.FC = () => {
         setLoading(true);
         try {
             const res = await adminService.getPayments({ page, pageSize, startDate: fromDate || undefined, endDate: toDate || undefined });
-            const payload = res.data as any;
-            if (payload && typeof payload === 'object' && 'data' in payload) {
+            const payload = res.data as Paginated<Payment> | Payment[];
+            if (!Array.isArray(payload)) {
                 setPayments(payload.data);
                 setTotalPages(payload.totalPages);
                 setTotalRecords(payload.total);
             } else {
-                setPayments(payload as Payment[]);
+                setPayments(payload);
             }
         } catch (err) {
             console.error('Error loading payments', err);
