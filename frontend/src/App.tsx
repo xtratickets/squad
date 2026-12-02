@@ -14,11 +14,12 @@ import GuestBookingView from './views/GuestBookingView';
 import GuestOrderingView from './views/GuestOrderingView';
 import OperationsDashboard from './views/OperationsDashboard';
 import { systemService } from './services/system.service';
-import { BASE_URL } from './services/api';
+import { BASE_URL, SESSION_EXPIRED_EVENT, getTokenExpiry } from './services/api';
 import type { Room, Shift, User, SystemSettings } from './types';
 
 // Handles both legacy format (role: "ADMIN" string) and new format (role: { name: "ADMIN" })
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
+import { authService } from './services/auth.service';
 
 const getRoleName = (user: User | null): string => {
   if (!user) return '';
@@ -94,7 +95,6 @@ const App: React.FC = () => {
   }, []);
 
   // Fetch rooms and active shift on initial auth
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (token) {
       void fetchRooms();
@@ -107,7 +107,9 @@ const App: React.FC = () => {
         }).catch(() => { /* ignore 404 */ });
       }
     }
-  }, [token]); // leaving exact deps as before to avoid loop bugs with currentShift
+    // currentShift intentionally omitted: refetching on every shift change would loop
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   const handleLogin = (newToken: string, newUser: User) => {
     localStorage.setItem('squad_token', newToken);
@@ -126,11 +128,37 @@ const App: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.clear();
+  const handleLogout = useCallback(() => {
+    authService.logout();
+    localStorage.removeItem('squad_shift');
+    setCurrentShift(null);
     setToken(null);
     setUser(null);
-  };
+  }, []);
+
+  // Force re-login when the session ends (expired/invalid token reported by the API,
+  // or the stored token's own expiry time passing).
+  useEffect(() => {
+    const onExpired = () => {
+      handleLogout();
+      toast.error('Your session has ended. Please log in again.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [handleLogout]);
+
+  useEffect(() => {
+    if (!token) return;
+    const expiresAt = getTokenExpiry(token);
+    if (expiresAt === null) return;
+    const ms = expiresAt - Date.now();
+    if (ms <= 0) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      return;
+    }
+    const timer = setTimeout(() => window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)), Math.min(ms, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [token]);
 
   const isGuestBooking = window.location.hash.includes('#/book') || window.location.pathname.includes('/book');
   const isGuestRoom = window.location.hash.includes('#/room/') || window.location.pathname.includes('/room/') ||
@@ -176,6 +204,7 @@ const App: React.FC = () => {
         borderRight: '1px solid var(--border)',
         display: 'flex',
         flexDirection: 'column',
+        flexShrink: 0,
         padding: '30px 0',
         zIndex: 1000,
         position: isMobile ? 'fixed' : 'relative',
@@ -291,8 +320,10 @@ const App: React.FC = () => {
 
       <main style={{
         flex: 1,
+        minWidth: 0,
         padding: isMobile ? '20px' : '40px',
         overflowY: 'auto',
+        overflowX: 'hidden',
         position: 'relative'
       }}>
         <header className="no-print" style={{

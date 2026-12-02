@@ -104,6 +104,8 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
 
     useEffect(() => {
         void loadProducts();
+        // Reload only when filters change; loadProducts also depends on `page`, which would loop
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [debouncedSearch, activeCatId]);
 
     const addToCart = (p: Product) => {
@@ -171,9 +173,9 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
     };
 
     return (
-        <div style={{ display: 'flex', gap: '30px', height: 'calc(100vh - 180px)' }}>
+        <div style={{ display: 'flex', gap: '24px', height: 'calc(100vh - 180px)', minWidth: 0 }}>
             {/* Menu Section */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                     <Input
                         placeholder="Search products..."
@@ -183,12 +185,12 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                     />
                 </div>
 
-                <div style={{ display: 'flex', height: '120px', gap: '10px', overflowX: 'auto', boxSizing: 'border-box', marginBottom: '20px', scrollbarWidth: 'none' }}>
+                <div style={{ display: 'flex', flexShrink: 0, gap: '10px', overflowX: 'auto', paddingBottom: '4px', scrollbarWidth: 'none' }}>
                     <Button
                         variant={activeCatId === 'all' ? 'primary' : 'secondary'}
                         size="small"
                         onClick={() => setActiveCatId('all')}
-                        style={{ whiteSpace: 'nowrap' }}
+                        style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                     >
                         All Categories
                     </Button>
@@ -198,7 +200,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                             variant={activeCatId === c.id ? 'primary' : 'secondary'}
                             size="small"
                             onClick={() => setActiveCatId(c.id)}
-                            style={{ whiteSpace: 'nowrap' }}
+                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         >
                             {c.name}
                         </Button>
@@ -210,9 +212,11 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                     gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
                     gap: '20px',
                     overflowY: 'auto',
+                    flex: 1,
+                    minHeight: 0,
+                    alignContent: 'start',
                     paddingRight: '5px',
                     position: 'relative',
-                    minHeight: loading ? '200px' : 'auto'
                 }}>
                     {loading && (
                         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: '12px' }}>
@@ -256,7 +260,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
             </div>
 
             {/* Cart Section */}
-            <GlassPanel style={{ width: '380px', padding: '25px', display: 'flex', flexDirection: 'column' }}>
+            <GlassPanel style={{ width: '380px', flexShrink: 0, minHeight: 0, padding: '25px', display: 'flex', flexDirection: 'column' }}>
                 <h3 style={{ marginBottom: '20px', fontSize: '20px', fontWeight: 'bold' }}>Order Summary</h3>
 
                 {/* Order Type */}
@@ -268,7 +272,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                                 key={t.id}
                                 onClick={() => setOrderType(t.id)}
                                 style={{
-                                    flex: 1, padding: '10px 0', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer',
+                                    flex: 1, minWidth: 0, padding: '10px 4px', whiteSpace: 'nowrap', letterSpacing: 0, borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer',
                                     background: orderType === t.id ? (t.id === 'owner' ? 'rgba(255,171,0,0.15)' : 'rgba(0,230,118,0.12)') : 'rgba(255,255,255,0.04)',
                                     color: orderType === t.id ? (t.id === 'owner' ? '#ffab00' : 'var(--primary)') : 'var(--text-muted)',
                                     border: `1px solid ${orderType === t.id ? (t.id === 'owner' ? '#ffab00' : 'var(--primary)') : 'var(--border)'}`,

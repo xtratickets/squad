@@ -16,8 +16,8 @@ export const authenticate = (req: any, res: Response, next: NextFunction) => {
         req.user = decoded;
         next();
     } catch (error) {
-        logger.error(error, 'JWT verification failed');
-        return res.status(403).json({ error: 'Forbidden: Invalid token' });
+        logger.warn({ err: (error as Error).message }, 'JWT verification failed');
+        return res.status(401).json({ error: 'Unauthorized: Session expired or invalid token' });
     }
 };
 

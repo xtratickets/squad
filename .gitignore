@@ -48,3 +48,7 @@ b10_output.json
 check-b10*.js
 test-db.js
 plan.txt
+
+# Generated / scratch
+build_output.txt
+frontend/lint*
