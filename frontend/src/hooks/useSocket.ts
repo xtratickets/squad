@@ -25,6 +25,10 @@ export const useSocket = (url: string, onUpdate?: (type: string, data: unknown) 
         socket.on('shift_update', (data: unknown) => callbackRef.current?.('shift', data));
         socket.on('reservation_update', (data: unknown) => callbackRef.current?.('reservation_update', data));
         socket.on('reservation', (data: unknown) => callbackRef.current?.('reservation', data));
+        // Forwarded under their raw server names
+        for (const event of ['guest_order_created', 'order_notification', 'order.created', 'order.approved', 'order.updated', 'order.cancelled', 'rooms.states_update']) {
+            socket.on(event, (data: unknown) => callbackRef.current?.(event, data));
+        }
 
         return () => {
             socket.disconnect();

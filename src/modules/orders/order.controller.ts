@@ -7,6 +7,7 @@ import { emitToRoom, broadcast } from '../../websocket/socket';
 import { AuditService } from '../../services/audit.service';
 import { ReceiptService } from '../../services/receipt.service';
 import { StorageService } from '../../services/storage.service';
+import { resolveOption, OptionError } from '../../utils/product-options';
 
 export const getOrders = async (req: Request, res: Response) => {
     const { shiftId, status, type, page, pageSize } = req.query;
@@ -114,6 +115,7 @@ export const createOrder = async (req: any, res: Response) => {
                             qty: item.qty,
                             unitPrice,
                             originalUnitPrice,
+                            option: resolveOption(product, item.option),
                             total: unitPrice * item.qty,
                         },
                     });
@@ -129,6 +131,7 @@ export const createOrder = async (req: any, res: Response) => {
 
         res.status(201).json(order);
     } catch (error) {
+        if (error instanceof OptionError) return res.status(400).json({ error: error.message });
         logger.error(error, 'Error creating order');
         res.status(500).json({ error: 'Internal server error' });
     }
@@ -498,6 +501,7 @@ export const updateOrderItems = async (req: any, res: Response) => {
                         productId: item.productId,
                         qty: item.qty,
                         unitPrice,
+                        option: resolveOption(product, item.option),
                         total: unitPrice * item.qty
                     }
                 });
@@ -606,6 +610,7 @@ export const updateOrderItems = async (req: any, res: Response) => {
         broadcast('order.updated', result);
         res.json(result);
     } catch (error: any) {
+        if (error instanceof OptionError) return res.status(400).json({ error: error.message });
         logger.error(error, 'Error updating order items');
         res.status(500).json({ error: error.message || 'Internal server error' });
     }

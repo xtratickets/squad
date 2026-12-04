@@ -5,6 +5,8 @@ import { getErrorMessage } from '../utils/api';
 import type { SessionDetail, SessionOrder, SessionOrderItem, Payment, PaymentMode, Product, Category, Shift } from '../types';
 import GlassPanel from '../components/common/GlassPanel';
 import Modal from '../components/common/Modal';
+import OptionPickerModal from '../components/common/OptionPickerModal';
+import { getProductOptions } from '../utils/productOptions';
 import Button from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import DataTable from '../components/common/DataTable';
@@ -391,7 +393,16 @@ const OrdersTab: React.FC = () => {
     const [editing, setEditing] = useState<OrderRow | null>(null);
     const [editType, setEditType] = useState<'status' | 'items' | null>(null);
     const [newStatus, setNewStatus] = useState('');
-    const [editCart, setEditCart] = useState<{ productId: string; name: string; price: number; qty: number }[]>([]);
+    const [editCart, setEditCart] = useState<{ productId: string; name: string; price: number; qty: number; option?: string }[]>([]);
+    const [pickingProduct, setPickingProduct] = useState<Product | null>(null);
+
+    const addToEditCart = (p: Product, option?: string) => {
+        setEditCart(prev => {
+            const idx = prev.findIndex(i => i.productId === p.id && (i.option ?? '') === (option ?? ''));
+            if (idx >= 0) return prev.map((i, n) => n === idx ? { ...i, qty: i.qty + 1 } : i);
+            return [...prev, { productId: p.id, name: p.name, price: p.price, qty: 1, option }];
+        });
+    };
     const [products, setProducts] = useState<Product[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [search, setSearch] = useState('');
@@ -477,7 +488,7 @@ const OrdersTab: React.FC = () => {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
                         {editCart.map((item, idx) => (
                             <div key={idx} style={{ display: 'flex', gap: '10px', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '8px 12px', borderRadius: '8px' }}>
-                                <span style={{ flex: 1, fontSize: '13px', fontWeight: 600 }}>{item.name}</span>
+                                <span style={{ flex: 1, fontSize: '13px', fontWeight: 600 }}>{item.name}{item.option && <span style={{ color: 'var(--primary)', fontWeight: 500 }}> · {item.option}</span>}</span>
                                 <span style={{ fontSize: '13px', color: 'var(--primary)', fontWeight: 600 }}>EGP {Math.round(item.price)}</span>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(0,0,0,0.3)', padding: '2px', borderRadius: '6px' }}>
                                     <button onClick={() => {
@@ -543,14 +554,8 @@ const OrdersTab: React.FC = () => {
                                         <button
                                             key={p.id}
                                             onClick={() => {
-                                                const existing = editCart.findIndex(i => i.productId === p.id);
-                                                if (existing >= 0) {
-                                                    const newCart = [...editCart];
-                                                    newCart[existing].qty++;
-                                                    setEditCart(newCart);
-                                                } else {
-                                                    setEditCart([...editCart, { productId: p.id, name: p.name, price: p.price, qty: 1 }]);
-                                                }
+                                                if (getProductOptions(p).length > 0) setPickingProduct(p);
+                                                else addToEditCart(p);
                                             }}
                                             style={{
                                                 padding: '8px', borderRadius: '8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
@@ -575,7 +580,7 @@ const OrdersTab: React.FC = () => {
                         <Button size="small" variant="primary" onClick={async () => {
                             try {
                                 setEditing({ ...editing, savingItems: true });
-                                await api.patch(`/orders/${editing.id}/items`, { items: editCart.map(i => ({ productId: i.productId, qty: i.qty })) });
+                                await api.patch(`/orders/${editing.id}/items`, { items: editCart.map(i => ({ productId: i.productId, qty: i.qty, option: i.option })) });
                                 toast.success('Order items updated');
                                 setEditing(null);
                                 void load();
@@ -588,6 +593,12 @@ const OrdersTab: React.FC = () => {
                     </div>
                 </GlassPanel>
             )}
+            <OptionPickerModal
+                product={pickingProduct}
+                options={pickingProduct ? getProductOptions(pickingProduct) : []}
+                onClose={() => setPickingProduct(null)}
+                onConfirm={option => { if (pickingProduct) addToEditCart(pickingProduct, option); setPickingProduct(null); }}
+            />
             {loading ? <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading orders...</div> : (
                 <DataTable
                     data={orders}
@@ -609,7 +620,7 @@ const OrdersTab: React.FC = () => {
                             </Button>
                             <Button size="small" variant="secondary" onClick={() => {
                                 setEditing(o);
-                                setEditCart((o.items || []).map((i: SessionOrderItem) => ({ productId: i.productId, name: i.product?.name || 'Unknown', price: i.unitPrice, qty: i.qty })));
+                                setEditCart((o.items || []).map((i: SessionOrderItem) => ({ productId: i.productId, name: i.product?.name || 'Unknown', price: i.unitPrice, qty: i.qty, option: i.option ?? undefined })));
                                 setEditType('items');
                             }}>
                                 <ShoppingCart size={13} /> Items

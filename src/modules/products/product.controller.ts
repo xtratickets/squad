@@ -5,6 +5,7 @@ import { StorageService } from '../../services/storage.service';
 import { AuditService } from '../../services/audit.service';
 import { buildDateRange } from '../../utils/date-range';
 import { sendDbError } from '../../utils/db-errors';
+import { normalizeOptions } from '../../utils/product-options';
 
 // Categories
 export const getCategories = async (req: Request, res: Response) => {
@@ -78,7 +79,7 @@ export const getProducts = async (req: Request, res: Response) => {
 };
 
 export const createProduct = async (req: Request, res: Response) => {
-    let { name, categoryId, price, cost, stockQty } = req.body;
+    let { name, categoryId, price, cost, stockQty, options } = req.body;
     const file = req.file;
 
     const parsedPrice = parseFloat(price as string);
@@ -105,6 +106,7 @@ export const createProduct = async (req: Request, res: Response) => {
                 cost: Math.round(parsedCost),
                 stockQty: parsedStock,
                 imageUrl,
+                options: normalizeOptions(options),
             },
         });
         if (parsedStock > 0) {
@@ -212,7 +214,7 @@ export const resetStock = async (req: any, res: Response) => {
 
 export const updateProduct = async (req: Request, res: Response) => {
     const id = req.params.id as string;
-    const { name, categoryId, price, cost, stockQty } = req.body;
+    const { name, categoryId, price, cost, stockQty, options } = req.body;
     const file = req.file;
 
     try {
@@ -235,6 +237,8 @@ export const updateProduct = async (req: Request, res: Response) => {
             cost: cost ? Math.round(parseFloat(cost as string)) : undefined,
             stockQty: stockQty !== undefined ? parseInt(stockQty as string) : undefined,
             imageUrl,
+            // undefined = leave untouched; empty string clears the options
+            options: options !== undefined ? normalizeOptions(options) : undefined,
         };
 
         const newStock = updateData.stockQty;

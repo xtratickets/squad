@@ -28,6 +28,7 @@ export interface Product {
     cost: number;
     stockQty: number;
     imageUrl?: string;
+    options?: string | null; // comma-separated flavors/options
 }
 
 export interface Category {
@@ -202,6 +203,7 @@ export interface SessionOrderItem {
     qty: number;
     unitPrice: number;
     total: number;
+    option?: string | null;
     product?: { id: string; name: string; price: number };
 }
 

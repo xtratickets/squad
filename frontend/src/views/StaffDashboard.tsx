@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import GlassPanel from '../components/common/GlassPanel';
 import Modal from '../components/common/Modal';
+import OptionPickerModal from '../components/common/OptionPickerModal';
+import { getProductOptions, lineKey } from '../utils/productOptions';
 
 import Button from '../components/common/Button';
 import {
@@ -43,14 +45,14 @@ import Webcam from 'react-webcam';
 
 // ─── Types ─────────────────────────────────────────────────────────
 
-interface CartItem { productId: string; name: string; price: number; qty: number; }
+interface CartItem { productId: string; name: string; price: number; qty: number; option?: string; }
 
 interface OrderSummary {
     id: string; type: string; status: string; shiftId: string;
     roomId?: string; sessionId?: string;
     room?: { name: string };
     ownerUserId?: string | null;
-    items: { id: string; productId: string; qty: number; unitPrice: number; total: number; product?: { id: string; name: string; price: number } }[];
+    items: { id: string; productId: string; qty: number; unitPrice: number; total: number; option?: string | null; product?: { id: string; name: string; price: number } }[];
     createdAt: string;
     orderCharge?: { finalTotal: number } | null;
 }
@@ -110,31 +112,6 @@ function getGreeting() {
 
 const fmt = (n: number) => Math.round(n).toString();
 
-const playNotificationSound = () => {
-    try {
-        const AudioCtx: typeof AudioContext | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
-        osc.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.1); // Up to A6
-
-        gainNode.gain.setValueAtTime(0, ctx.currentTime);
-        gainNode.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.05);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-
-        osc.connect(gainNode);
-        gainNode.connect(ctx.destination);
-
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
-    } catch (e) {
-        console.error('Audio play failed', e);
-    }
-};
 
 
 
@@ -928,7 +905,7 @@ const ReceiptModal: React.FC<ReceiptModalProps> = ({ sessionId, roomName, shiftI
                                                 {order.items.map(item => (
                                                     <div key={item.id} className="receipt-row" style={{ fontSize: '13px' }}>
                                                         <div style={{ flex: 1 }}>
-                                                            <div style={{ fontWeight: '600' }}>{item.product?.name ?? 'Item'}</div>
+                                                            <div style={{ fontWeight: '600' }}>{item.product?.name ?? 'Item'}{item.option ? ` (${item.option})` : ''}</div>
                                                             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Qty: {item.qty} × EGP {fmt(item.unitPrice)}</div>
                                                         </div>
                                                         <div className="mono" style={{ fontWeight: '600' }}>EGP {fmt(item.total)}</div>
@@ -1256,7 +1233,7 @@ interface NewOrderModalProps {
 
 const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName, sessionId, editingOrder, modes = [], onCreated, onClose }) => {
     const [orderType, setOrderType] = useState<'regular' | 'owner' | 'room'>(roomId ? 'room' : 'regular');
-    const [products, setProducts] = useState<{ id: string; name: string; price: number; stockQty: number; imageUrl?: string; category?: { id: string; name: string } }[]>([]);
+    const [products, setProducts] = useState<{ id: string; name: string; price: number; stockQty: number; imageUrl?: string; options?: string | null; category?: { id: string; name: string } }[]>([]);
     const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
     const [users, setUsers] = useState<{ id: string; username: string; walletBalance: number }[]>([]);
     const [cart, setCart] = useState<CartItem[]>(
@@ -1264,7 +1241,8 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
             productId: item.productId,
             name: item.product?.name ?? 'Unknown',
             price: item.unitPrice,
-            qty: item.qty
+            qty: item.qty,
+            option: item.option ?? undefined
         })) || []
     );
     const [search, setSearch] = useState('');
@@ -1347,19 +1325,28 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [debouncedSearch, selectedCategoryId]);
 
-    const addToCart = (p: { id: string; name: string; price: number }) => {
+    const [pickingProduct, setPickingProduct] = useState<(typeof products)[number] | null>(null);
+
+    const addToCart = (p: { id: string; name: string; price: number }, option?: string) => {
         setCart(prev => {
-            const existing = prev.find(c => c.productId === p.id);
-            if (existing) return prev.map(c => c.productId === p.id ? { ...c, qty: c.qty + 1 } : c);
-            return [...prev, { productId: p.id, name: p.name, price: p.price, qty: 1 }];
+            const key = lineKey(p.id, option);
+            const existing = prev.find(c => lineKey(c.productId, c.option) === key);
+            if (existing) return prev.map(c => lineKey(c.productId, c.option) === key ? { ...c, qty: c.qty + 1 } : c);
+            return [...prev, { productId: p.id, name: p.name, price: p.price, qty: 1, option }];
         });
     };
 
-    const removeFromCart = (productId: string) =>
-        setCart(prev => prev.filter(c => c.productId !== productId));
+    // Products with flavors/options open a select first
+    const handleProductClick = (p: (typeof products)[number]) => {
+        if (getProductOptions(p).length > 0) setPickingProduct(p);
+        else addToCart(p);
+    };
 
-    const changeQty = (productId: string, delta: number) => {
-        setCart(prev => prev.map(c => c.productId === productId
+    const removeFromCart = (key: string) =>
+        setCart(prev => prev.filter(c => lineKey(c.productId, c.option) !== key));
+
+    const changeQty = (key: string, delta: number) => {
+        setCart(prev => prev.map(c => lineKey(c.productId, c.option) === key
             ? { ...c, qty: Math.max(1, c.qty + delta) } : c));
     };
 
@@ -1376,7 +1363,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
         try {
             if (editingOrder) {
                 await adminService.updateOrderItems(editingOrder.id, {
-                    items: cart.map(c => ({ productId: c.productId, qty: c.qty })),
+                    items: cart.map(c => ({ productId: c.productId, qty: c.qty, option: c.option })),
                     type: orderType,
                     ownerUserId: orderType === 'owner' ? ownerUserId : undefined
                 });
@@ -1387,7 +1374,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                     shiftId,
                     roomId: orderType === 'room' ? roomId : undefined,
                     sessionId: orderType === 'room' ? sessionId : undefined,
-                    items: cart.map(c => ({ productId: c.productId, qty: c.qty })),
+                    items: cart.map(c => ({ productId: c.productId, qty: c.qty, option: c.option })),
                     promoCode: promoDiscount && !promoRangeError(promoDiscount, subTotal) ? promoCode : undefined,
                     ...(orderType === 'owner' ? { ownerUserId } : {}),
                 });
@@ -1503,7 +1490,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                             {products.map(p => (
                                 <button
                                     key={p.id}
-                                    onClick={() => addToCart(p)}
+                                    onClick={() => handleProductClick(p)}
                                     style={{ padding: '0', borderRadius: '12px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)', cursor: 'pointer', textAlign: 'left', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)', color: 'var(--text)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                                     onMouseEnter={e => {
                                         e.currentTarget.style.background = 'rgba(255,255,255,0.08)';
@@ -1642,17 +1629,17 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                                     {cart.map(item => (
-                                        <div key={item.productId} style={{ padding: '10px', borderRadius: '8px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border)' }}>
+                                        <div key={lineKey(item.productId, item.option)} style={{ padding: '10px', borderRadius: '8px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border)' }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                                <span style={{ fontSize: '13px', fontWeight: '600' }}>{item.name}</span>
-                                                <button type="button" onClick={() => removeFromCart(item.productId)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 0 }}>
+                                                <span style={{ fontSize: '13px', fontWeight: '600' }}>{item.name}{item.option && <span style={{ color: 'var(--primary)', fontWeight: 500 }}> · {item.option}</span>}</span>
+                                                <button type="button" onClick={() => removeFromCart(lineKey(item.productId, item.option))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 0 }}>
                                                     <Trash2 size={16} strokeWidth={2.5} />
                                                 </button>
                                             </div>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <button type="button" onClick={() => changeQty(item.productId, -1)} style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.1)', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '14px' }}>−</button>
+                                                <button type="button" onClick={() => changeQty(lineKey(item.productId, item.option), -1)} style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.1)', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '14px' }}>−</button>
                                                 <span style={{ fontSize: '13px', fontWeight: '700', minWidth: 20, textAlign: 'center' }}>{item.qty}</span>
-                                                <button type="button" onClick={() => changeQty(item.productId, 1)} style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.1)', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '14px' }}>+</button>
+                                                <button type="button" onClick={() => changeQty(lineKey(item.productId, item.option), 1)} style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.1)', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '14px' }}>+</button>
                                                 <span style={{ marginLeft: 'auto', fontSize: '13px', color: 'var(--text-muted)' }}>EGP {fmt(item.price * item.qty)}</span>
                                             </div>
                                         </div>
@@ -1713,6 +1700,13 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ shiftId, roomId, roomName
                     </div>
                 </div>
             </GlassPanel>
+
+            <OptionPickerModal
+                product={pickingProduct}
+                options={pickingProduct ? getProductOptions(pickingProduct) : []}
+                onClose={() => setPickingProduct(null)}
+                onConfirm={option => { if (pickingProduct) addToCart(pickingProduct, option); setPickingProduct(null); }}
+            />
 
             <ConfirmModal
                 isOpen={showConfirm}
@@ -1865,7 +1859,7 @@ const OrdersPanel: React.FC<OrdersPanelProps> = ({
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: order.status === 'pending' ? '12px' : '0' }}>
                                     {order.items.map(item => (
                                         <span key={item.id} style={{ fontSize: '12px', padding: '3px 8px', borderRadius: '6px', background: 'rgba(255,255,255,0.06)', color: 'var(--text)' }}>
-                                            {item.product?.name ?? '?'} ×{item.qty}
+                                            {item.product?.name ?? '?'}{item.option ? ` (${item.option})` : ''} ×{item.qty}
                                         </span>
                                     ))}
                                 </div>
@@ -2076,18 +2070,17 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ rooms, fetchRooms, curr
     }, [fetchRoomStates]);
 
     useSocket(BASE_URL, (type, data) => {
-        if (type === 'order_update' || type === 'order_notification' || type === 'order.created' || type === 'order.approved' || type === 'order.updated' || type === 'order.cancelled') {
-            const isNewPending = type === 'order.created' || type === 'order_notification' || (data && (data as { status?: string }).status === 'pending');
-            if (isNewPending) {
-                playNotificationSound();
-            }
-            toast(`🔔 New order activity received!${isNewPending ? ' (Pending Action)' : ''}`, { icon: '📦', position: 'bottom-right', id: 'order-toast' });
+        if (type === 'guest_order_created') {
+            // The sound itself is played app-wide in App.tsx so it also rings on other tabs
+            toast('New guest order received!', { icon: '📦', position: 'bottom-right', id: 'order-toast' });
             void fetchOrders();
             void fetchRoomStates();
-        } else if (type === 'room_update') {
-            fetchRooms();
+        } else if (['order', 'order.created', 'order.approved', 'order.updated', 'order.cancelled'].includes(type)) {
+            void fetchOrders();
             void fetchRoomStates();
-        } else if (type === 'shift_update') {
+        } else if (type === 'room') {
+            void fetchRoomStates();
+        } else if (type === 'shift') {
             void fetchStats();
         } else if (type === 'rooms.states_update') {
             // Bulk update from backend interval

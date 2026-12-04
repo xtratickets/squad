@@ -8,6 +8,8 @@ import { Input } from '../components/common/FormElements';
 import api from '../services/api';
 import { getErrorMessage } from '../utils/api';
 import { RefreshCw } from 'lucide-react';
+import OptionPickerModal from '../components/common/OptionPickerModal';
+import { getProductOptions, lineKey } from '../utils/productOptions';
 import type { Product, Category, Room, Shift, PaymentMode } from '../types';
 
 interface CartItem {
@@ -15,6 +17,7 @@ interface CartItem {
     name: string;
     price: number;
     qty: number;
+    option?: string;
 }
 
 interface OrdersViewProps {
@@ -103,19 +106,28 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [debouncedSearch, activeCatId]);
 
-    const addToCart = (p: Product) => {
+    const [pickingProduct, setPickingProduct] = useState<Product | null>(null);
+
+    const addToCart = (p: Product, option?: string) => {
+        const key = lineKey(p.id, option);
         setCart(prev => {
-            const ex = prev.find(i => i.productId === p.id);
-            if (ex) return prev.map(i => i.productId === p.id ? { ...i, qty: i.qty + 1 } : i);
-            return [...prev, { productId: p.id, name: p.name, price: p.price, qty: 1 }];
+            const ex = prev.find(i => lineKey(i.productId, i.option) === key);
+            if (ex) return prev.map(i => lineKey(i.productId, i.option) === key ? { ...i, qty: i.qty + 1 } : i);
+            return [...prev, { productId: p.id, name: p.name, price: p.price, qty: 1, option }];
         });
     };
 
-    const removeFromCart = (productId: string) => {
+    // Products with flavors/options open a select first
+    const handleProductClick = (p: Product) => {
+        if (getProductOptions(p).length > 0) setPickingProduct(p);
+        else addToCart(p);
+    };
+
+    const removeFromCart = (key: string) => {
         setCart(prev => {
-            const ex = prev.find(i => i.productId === productId);
-            if (ex && ex.qty > 1) return prev.map(i => i.productId === productId ? { ...i, qty: i.qty - 1 } : i);
-            return prev.filter(i => i.productId !== productId);
+            const ex = prev.find(i => lineKey(i.productId, i.option) === key);
+            if (ex && ex.qty > 1) return prev.map(i => lineKey(i.productId, i.option) === key ? { ...i, qty: i.qty - 1 } : i);
+            return prev.filter(i => lineKey(i.productId, i.option) !== key);
         });
     };
 
@@ -142,7 +154,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                 shiftId: currentShift.id,
                 roomId: orderType === 'room' ? selectedRoomId : undefined,
                 sessionId,
-                items: cart.map(i => ({ productId: i.productId, qty: i.qty })),
+                items: cart.map(i => ({ productId: i.productId, qty: i.qty, option: i.option })),
                 ...(orderType === 'owner' ? { ownerUserId } : {})
             });
 
@@ -168,6 +180,7 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
     };
 
     return (
+        <>
         <div style={{ display: 'flex', gap: '24px', height: 'calc(100vh - 180px)', minWidth: 0 }}>
             {/* Menu Section */}
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -228,9 +241,10 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                                 transition: 'transform 0.1s ease',
                                 opacity: p.stockQty !== undefined && p.stockQty <= 0 ? 0.6 : 1
                             }}
-                            onClick={() => addToCart(p)}
+                            onClick={() => handleProductClick(p)}
                         >
                             <div style={{ fontWeight: '600', marginBottom: '8px' }}>{p.name}</div>
+                            {getProductOptions(p).length > 0 && <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginBottom: '4px' }}>{getProductOptions(p).length} options</div>}
                             <div style={{ color: 'var(--primary)', fontWeight: 'bold' }}>EGP {p.price.toFixed(2)}</div>
                             {p.stockQty !== undefined && (
                                 <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -344,12 +358,12 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                             marginBottom: '15px', paddingBottom: '15px', borderBottom: '1px solid rgba(255,255,255,0.05)'
                         }}>
                             <div>
-                                <div style={{ fontWeight: '500', fontSize: '14px' }}>{item.name}</div>
+                                <div style={{ fontWeight: '500', fontSize: '14px' }}>{item.name}{item.option && <span style={{ color: 'var(--primary)' }}> · {item.option}</span>}</div>
                                 <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>EGP {item.price.toFixed(2)} x {item.qty}</div>
                             </div>
                             <div style={{ display: 'flex', gap: '8px' }}>
-                                <Button size="small" variant="secondary" onClick={() => removeFromCart(item.productId)}>-</Button>
-                                <Button size="small" variant="secondary" onClick={() => addToCart(products.find(p => p.id === item.productId)!)}>+</Button>
+                                <Button size="small" variant="secondary" onClick={() => removeFromCart(lineKey(item.productId, item.option))}>-</Button>
+                                <Button size="small" variant="secondary" onClick={() => addToCart(products.find(p => p.id === item.productId)!, item.option)}>+</Button>
                             </div>
                         </div>
                     ))}
@@ -376,6 +390,13 @@ const OrdersView: React.FC<OrdersViewProps> = ({ rooms, currentShift }) => {
                 </div>
             </GlassPanel>
         </div>
+        <OptionPickerModal
+            product={pickingProduct}
+            options={pickingProduct ? getProductOptions(pickingProduct) : []}
+            onClose={() => setPickingProduct(null)}
+            onConfirm={option => { if (pickingProduct) addToCart(pickingProduct, option); setPickingProduct(null); }}
+        />
+        </>
     );
 };
 

@@ -14,6 +14,7 @@ import GuestBookingView from './views/GuestBookingView';
 import GuestOrderingView from './views/GuestOrderingView';
 import OperationsDashboard from './views/OperationsDashboard';
 import { systemService } from './services/system.service';
+import { playGuestOrderSound } from './utils/sound';
 import { BASE_URL, SESSION_EXPIRED_EVENT, getTokenExpiry } from './services/api';
 import type { Room, Shift, User, SystemSettings } from './types';
 
@@ -64,6 +65,11 @@ const App: React.FC = () => {
 
   const handleUpdate = useCallback((type: string, data: unknown) => {
     if (type === 'room') void fetchRooms();
+    if (type === 'guest_order_created') {
+      // Ring for staff only: this socket also runs on guest pages (no token there)
+      const role = (() => { try { const r = JSON.parse(localStorage.getItem('squad_user') || 'null')?.role; return typeof r === 'string' ? r : r?.name; } catch { return undefined; } })();
+      if (localStorage.getItem('squad_token') && role !== 'OWNER') playGuestOrderSound();
+    }
     if (type === 'shift') {
       if (data) {
         setCurrentShift(data as Shift);

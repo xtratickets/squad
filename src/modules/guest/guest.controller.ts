@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger';
 import { BillingService } from '../../services/billing.service';
 import { emitToRoom, broadcast } from '../../websocket/socket';
 import { StorageService } from '../../services/storage.service';
+import { resolveOption } from '../../utils/product-options';
 
 export const getPublicRooms = async (req: Request, res: Response) => {
     try {
@@ -163,6 +164,7 @@ export const createGuestOrder = async (req: Request, res: Response) => {
                 productId: item.productId,
                 qty: item.quantity,
                 unitPrice: product.price,
+                option: resolveOption(product, item.option),
                 total
             };
         });
@@ -191,6 +193,7 @@ export const createGuestOrder = async (req: Request, res: Response) => {
 
         emitToRoom(`room_${roomId}`, 'order_update', order);
         broadcast('order_notification', order); // Notify staff
+        broadcast('guest_order_created', order); // Staff POS: sound + live refresh (guest orders only)
 
         res.status(201).json(order);
     } catch (error: any) {

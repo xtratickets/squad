@@ -141,6 +141,7 @@ model OrderItem {
   qty               Int
   unitPrice         Float
   originalUnitPrice Float?  // For price override tracking
+  option            String? // chosen flavor/option
   total             Float
 }
 
@@ -176,6 +177,7 @@ model Product {
   cost           Float
   stockQty       Int
   imageUrl       String?
+  options        String?         // comma-separated flavors/options, e.g. "Vanilla,Chocolate"
   orderItems     OrderItem[]
   stockMovements StockMovement[]
 }

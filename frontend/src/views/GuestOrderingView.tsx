@@ -7,9 +7,12 @@ import { useSocket } from '../hooks/useSocket';
 import type { Category, Product, Room, SessionDetail, SessionOrder as Order, SystemSettings } from '../types';
 import { getErrorMessage } from '../utils/api';
 import { BASE_URL } from '../services/api';
+import OptionPickerModal from '../components/common/OptionPickerModal';
+import { getProductOptions, lineKey } from '../utils/productOptions';
 
 interface CartItem extends Product {
     cartQty: number;
+    option?: string;
 }
 
 const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettings }> = ({ roomId, systemSettings }) => {
@@ -23,6 +26,7 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
     const [submitting, setSubmitting] = useState(false);
     const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
     const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+    const [pickingProduct, setPickingProduct] = useState<Product | null>(null);
 
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -59,7 +63,7 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
     }, [roomId]);
 
     useSocket(BASE_URL, (type) => {
-        if (type === 'order_update' || type === 'rooms.states_update') {
+        if (type === 'order' || type === 'order.approved' || type === 'order.updated' || type === 'order.cancelled') {
             void fetchData();
         }
     });
@@ -80,28 +84,34 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
         return allProducts;
     }, [categories, activeCat, searchTerm]);
 
-    const addToCart = (p: Product) => {
+    const addToCart = (p: Product, option?: string) => {
         if (p.stockQty <= 0) return toast.error('Out of stock');
+        const key = lineKey(p.id, option);
         setCart(prev => {
-            const ex = prev.find(i => i.id === p.id);
-            if (ex) {
-                if (ex.cartQty >= p.stockQty) {
-                    toast.error('Not enough stock available');
-                    return prev;
-                }
-                return prev.map(i => i.id === p.id ? { ...i, cartQty: i.cartQty + 1 } : i);
+            // Stock is shared by every option of the same product
+            const inCartForProduct = prev.filter(i => i.id === p.id).reduce((s, i) => s + i.cartQty, 0);
+            if (inCartForProduct >= p.stockQty) {
+                toast.error('Not enough stock available');
+                return prev;
             }
-            return [...prev, { ...p, cartQty: 1 }];
+            const ex = prev.find(i => lineKey(i.id, i.option) === key);
+            if (ex) return prev.map(i => lineKey(i.id, i.option) === key ? { ...i, cartQty: i.cartQty + 1 } : i);
+            return [...prev, { ...p, cartQty: 1, option }];
         });
-        toast.success(`Included ${p.name}`);
+        toast.success(`Included ${p.name}${option ? ` (${option})` : ''}`);
     };
 
-    const removeFromCart = (productId: string, removeAll = false) => {
+    // Products with flavors/options open a select first
+    const handleAdd = (p: Product) => {
+        if (getProductOptions(p).length > 0) setPickingProduct(p);
+        else addToCart(p);
+    };
+
+    const removeFromCart = (key: string) => {
         setCart(prev => {
-            if (removeAll) return prev.filter(i => i.id !== productId);
-            const ex = prev.find(i => i.id === productId);
-            if (ex && ex.cartQty > 1) return prev.map(i => i.id === productId ? { ...i, cartQty: i.cartQty - 1 } : i);
-            return prev.filter(i => i.id !== productId);
+            const ex = prev.find(i => lineKey(i.id, i.option) === key);
+            if (ex && ex.cartQty > 1) return prev.map(i => lineKey(i.id, i.option) === key ? { ...i, cartQty: i.cartQty - 1 } : i);
+            return prev.filter(i => lineKey(i.id, i.option) !== key);
         });
     };
 
@@ -114,7 +124,7 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
         try {
             const api = await import('../services/api').then(m => m.default);
             await api.post(`/guest/rooms/${roomId}/orders`, {
-                items: cart.map(i => ({ productId: i.id, quantity: i.cartQty }))
+                items: cart.map(i => ({ productId: i.id, quantity: i.cartQty, option: i.option }))
             });
             toast.success('Order placed successfully! We are preparing it now.');
             setCart([]);
@@ -245,7 +255,9 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
                                 </div>
                             ) : (
                                 products.map(p => {
-                                    const inCart = cart.find(i => i.id === p.id);
+                                    const hasOptions = getProductOptions(p).length > 0;
+                                    const inCart = hasOptions ? undefined : cart.find(i => i.id === p.id && !i.option);
+                                    const optionQty = hasOptions ? cart.filter(i => i.id === p.id).reduce((s, i) => s + i.cartQty, 0) : 0;
                                     return (
                                         <div key={p.id} style={{ background: 'var(--surface-solid)', borderRadius: isMobile ? '12px' : '16px', overflow: 'hidden', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', position: 'relative' }}>
                                             {p.imageUrl ? (
@@ -266,18 +278,18 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
 
                                                 {inCart ? (
                                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(0,230,118,0.1)', borderRadius: '8px', border: '1px solid rgba(0,230,118,0.3)', marginTop: '8px' }}>
-                                                        <button onClick={() => removeFromCart(p.id)} style={{ padding: '8px 10px', background: 'none', border: 'none', color: 'var(--primary)' }}><Minus size={14} /></button>
+                                                        <button onClick={() => removeFromCart(lineKey(p.id))} style={{ padding: '8px 10px', background: 'none', border: 'none', color: 'var(--primary)' }}><Minus size={14} /></button>
                                                         <span style={{ fontWeight: '700', color: 'var(--primary)', fontSize: '13px' }}>{inCart.cartQty}</span>
                                                         <button onClick={() => addToCart(p)} style={{ padding: '8px 10px', background: 'none', border: 'none', color: 'var(--primary)' }}><Plus size={14} /></button>
                                                     </div>
                                                 ) : (
                                                     <Button
-                                                        onClick={() => addToCart(p)}
+                                                        onClick={() => handleAdd(p)}
                                                         style={{ width: '100%', padding: '8px', marginTop: '8px', fontSize: '13px' }}
                                                         disabled={p.stockQty <= 0}
                                                         variant={p.stockQty <= 0 ? 'secondary' : 'primary'}
                                                     >
-                                                        {p.stockQty <= 0 ? 'Out of Stock' : 'Add'}
+                                                        {p.stockQty <= 0 ? 'Out of Stock' : hasOptions ? (optionQty > 0 ? `Add (${optionQty} in cart)` : 'Choose option') : 'Add'}
                                                     </Button>
                                                 )}
                                             </div>
@@ -311,7 +323,7 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                         {order.items?.map(item => (
                                             <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: isMobile ? '13px' : '14px' }}>
-                                                <div><span style={{ color: 'var(--text-muted)', marginRight: '8px' }}>{item.qty}x</span> {item.product?.name}</div>
+                                                <div><span style={{ color: 'var(--text-muted)', marginRight: '8px' }}>{item.qty}x</span> {item.product?.name}{item.option ? ` (${item.option})` : ''}</div>
                                                 <div style={{ opacity: 0.8 }}>EGP {item.total}</div>
                                             </div>
                                         ))}
@@ -322,6 +334,13 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
                     </div>
                 )}
             </main>
+
+            <OptionPickerModal
+                product={pickingProduct}
+                options={pickingProduct ? getProductOptions(pickingProduct) : []}
+                onClose={() => setPickingProduct(null)}
+                onConfirm={option => { if (pickingProduct) addToCart(pickingProduct, option); setPickingProduct(null); }}
+            />
 
             {/* Cart Modal / Drawer */}
             {isCartOpen && (
@@ -339,15 +358,15 @@ const GuestOrderingView: React.FC<{ roomId: string; systemSettings: SystemSettin
                                 <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>Cart is empty</div>
                             ) : (
                                 cart.map(item => (
-                                    <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <div key={lineKey(item.id, item.option)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
                                         <div style={{ flex: 1 }}>
-                                            <div style={{ fontWeight: '600', fontSize: isMobile ? '14px' : '16px' }}>{item.name}</div>
+                                            <div style={{ fontWeight: '600', fontSize: isMobile ? '14px' : '16px' }}>{item.name}{item.option && <span style={{ color: 'var(--primary)', fontWeight: 500 }}> · {item.option}</span>}</div>
                                             <div style={{ color: 'var(--primary)', marginTop: '2px', fontWeight: '700', fontSize: '14px' }}>EGP {item.price * item.cartQty}</div>
                                         </div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(255,255,255,0.05)', padding: '4px', borderRadius: '50px', marginLeft: '12px' }}>
-                                            <button onClick={() => removeFromCart(item.id)} style={{ padding: '6px', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer' }}><Minus size={14} /></button>
+                                            <button onClick={() => removeFromCart(lineKey(item.id, item.option))} style={{ padding: '6px', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer' }}><Minus size={14} /></button>
                                             <span style={{ fontWeight: '700', width: '20px', textAlign: 'center', fontSize: '13px' }}>{item.cartQty}</span>
-                                            <button onClick={() => addToCart(item)} style={{ padding: '6px', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer' }}><Plus size={14} /></button>
+                                            <button onClick={() => addToCart(item, item.option)} style={{ padding: '6px', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer' }}><Plus size={14} /></button>
                                         </div>
                                     </div>
                                 ))

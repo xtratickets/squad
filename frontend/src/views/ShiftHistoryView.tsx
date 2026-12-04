@@ -388,7 +388,7 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
                                     {order.items?.map(item => (
                                         <div key={item.id} className="receipt-row" style={{ fontSize: '12px' }}>
                                             <div style={{ flex: 1 }}>
-                                                <div>{item.product?.name || 'Item'}</div>
+                                                <div>{item.product?.name || 'Item'}{item.option ? ` (${item.option})` : ''}</div>
                                                 <div style={{ fontSize: '10px', opacity: 0.8 }}>{item.qty} x EGP {Math.round(item.unitPrice)}</div>
                                             </div>
                                             <div className="mono">EGP {Math.round(item.total)}</div>
@@ -563,7 +563,7 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
                                             </div>
                                             {o.items?.map(i => (
                                                 <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', marginBottom: '6px' }}>
-                                                    <span><span style={{ color: 'var(--text-muted)', marginRight: '8px' }}>{i.qty}x</span> {i.product?.name}</span>
+                                                    <span><span style={{ color: 'var(--text-muted)', marginRight: '8px' }}>{i.qty}x</span> {i.product?.name}{i.option ? ` (${i.option})` : ''}</span>
                                                     <span style={{ fontWeight: '600' }}>{formatCurrency(i.total)}</span>
                                                 </div>
                                             ))}
@@ -623,7 +623,7 @@ const ShiftHistoryView: React.FC<ShiftHistoryViewProps> = ({ user }) => {
                             {viewOrder.items?.map(i => (
                                 <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', marginBottom: '16px' }}>
                                     <div>
-                                        <div style={{ fontWeight: '600' }}>{i.product?.name}</div>
+                                        <div style={{ fontWeight: '600' }}>{i.product?.name}{i.option ? ` (${i.option})` : ''}</div>
                                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{i.qty}x @ {formatCurrency(i.unitPrice)}</div>
                                     </div>
                                     <div style={{ fontWeight: 'bold' }}>{formatCurrency(i.total)}</div>

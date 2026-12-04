@@ -11,8 +11,8 @@ interface CreateReservationData { roomId: string; startTime: string; endTime?: s
 interface CreatePromoCodeData { code: string; type: 'percent' | 'fixed'; value: number; }
 interface CreatePaymentModeData { name: string; active: boolean; allowSplit: boolean; }
 interface CloseShiftData { cashPhysical: number; }
-interface CreateOrderData { type: string; shiftId: string; items: { productId: string; qty: number }[]; roomId?: string; sessionId?: string; ownerUserId?: string; promoCode?: string; }
-interface OrderItemSummary { id: string; productId: string; qty: number; unitPrice: number; total: number; product?: { id: string; name: string; price: number }; }
+interface CreateOrderData { type: string; shiftId: string; items: { productId: string; qty: number; option?: string }[]; roomId?: string; sessionId?: string; ownerUserId?: string; promoCode?: string; }
+interface OrderItemSummary { id: string; productId: string; qty: number; unitPrice: number; total: number; option?: string | null; product?: { id: string; name: string; price: number }; }
 interface OrderSummary { id: string; type: string; status: string; shiftId: string; roomId?: string; sessionId?: string; items: OrderItemSummary[]; orderCharge?: { finalTotal: number } | null; createdAt: string; }
 
 export interface MonthlySalesRow {
@@ -194,7 +194,7 @@ export const adminService = {
     approveOrder: (id: string) => api.post<OrderSummary>(`/orders/${id}/approve`, {}),
     checkoutOrder: (id: string, data: { payments: { modeId: string; amount: number }[]; shiftId: string }) => api.post(`/orders/${id}/checkout`, data),
     cancelOrder: (id: string) => api.patch<OrderSummary>(`/orders/${id}`, { status: 'cancelled' }),
-    updateOrderItems: (id: string, data: { items: { productId: string; qty: number }[]; type?: string; ownerUserId?: string }) => api.patch<OrderSummary>(`/orders/${id}/items`, data),
+    updateOrderItems: (id: string, data: { items: { productId: string; qty: number; option?: string }[]; type?: string; ownerUserId?: string }) => api.patch<OrderSummary>(`/orders/${id}/items`, data),
 
     // Sessions (Admin/Operation)
     cancelSession: (id: string) => api.post(`/sessions/${id}/cancel`, {}),

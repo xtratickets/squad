@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { parseOptions } from '../../utils/productOptions';
 import toast from 'react-hot-toast';
 import { adminService } from '../../services/admin.service';
 import { Plus, Edit, Check, X, Trash2, PackagePlus, Tag, Image as ImageIcon, Upload, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
@@ -23,7 +24,7 @@ const ProductManagement: React.FC = () => {
     const [stockForm, setStockForm] = useState({ qty: 0, type: 'restock', reference: '' });
     const [newCategory, setNewCategory] = useState('');
     const [showCategoryForm, setShowCategoryForm] = useState(false);
-    const [formData, setFormData] = useState({ name: '', categoryId: '', price: 0, cost: 0, stockQty: 0 });
+    const [formData, setFormData] = useState({ name: '', categoryId: '', price: 0, cost: 0, stockQty: 0, options: '' });
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
@@ -104,13 +105,14 @@ const ProductManagement: React.FC = () => {
             data.append('price', formData.price.toString());
             data.append('cost', formData.cost.toString());
             data.append('stockQty', formData.stockQty.toString());
+            data.append('options', formData.options);
             if (imageFile) {
                 data.append('image', imageFile);
             }
 
             await adminService.createProduct(data);
             setIsCreating(false);
-            setFormData({ name: '', categoryId: categories[0]?.id || '', price: 0, cost: 0, stockQty: 0 });
+            setFormData({ name: '', categoryId: categories[0]?.id || '', price: 0, cost: 0, stockQty: 0, options: '' });
             setImageFile(null);
             setImagePreview(null);
             loadData();
@@ -131,6 +133,7 @@ const ProductManagement: React.FC = () => {
             data.append('price', formData.price.toString());
             data.append('cost', formData.cost.toString());
             data.append('stockQty', formData.stockQty.toString());
+            data.append('options', formData.options);
             if (imageFile) {
                 data.append('image', imageFile);
             }
@@ -294,7 +297,7 @@ const ProductManagement: React.FC = () => {
 
     const startEdit = (product: Product) => {
         setIsEditing(product.id);
-        setFormData({ name: product.name, categoryId: product.categoryId, price: product.price, cost: product.cost, stockQty: product.stockQty });
+        setFormData({ name: product.name, categoryId: product.categoryId, price: product.price, cost: product.cost, stockQty: product.stockQty, options: parseOptions(product.options).join(', ') });
         setImagePreview(product.imageUrl || null);
     };
 
@@ -330,6 +333,7 @@ const ProductManagement: React.FC = () => {
             render: (p: Product) => isEditing === p.id ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <Input value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
+                    <Input placeholder="Flavors/options, comma separated" value={formData.options} onChange={e => setFormData({ ...formData, options: e.target.value })} />
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <button
                             type="button"
@@ -347,7 +351,14 @@ const ProductManagement: React.FC = () => {
                         <input type="file" ref={fileInputRef} hidden accept="image/*" onChange={handleFileChange} />
                     </div>
                 </div>
-            ) : p.name,
+            ) : (
+                <div>
+                    <div>{p.name}</div>
+                    {parseOptions(p.options).length > 0 && (
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Options: {parseOptions(p.options).join(', ')}</div>
+                    )}
+                </div>
+            ),
         },
         {
             header: 'Category',
@@ -530,6 +541,7 @@ const ProductManagement: React.FC = () => {
                         />
                         <Input type="number" placeholder="Price (EGP)" label="Price" value={formData.price} onChange={e => setFormData({ ...formData, price: parseFloat(e.target.value) })} required />
                         <Input type="number" placeholder="Cost (EGP)" label="Cost" value={formData.cost} onChange={e => setFormData({ ...formData, cost: parseFloat(e.target.value) })} required />
+                        <Input placeholder="e.g. Vanilla, Chocolate, Strawberry" label="Flavors / Options (optional, comma separated)" value={formData.options} onChange={e => setFormData({ ...formData, options: e.target.value })} />
                         <Input type="number" placeholder="Stock Qty" label="Initial Stock" value={formData.stockQty} onChange={e => setFormData({ ...formData, stockQty: parseInt(e.target.value) })} required />
                         <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
                             <Button type="submit">Create Product</Button>
