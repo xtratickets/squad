@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { adminService } from '../../services/admin.service';
-import { Plus, Edit, Check, X, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Edit, Check, X, Trash2, ChevronLeft, ChevronRight, QrCode } from 'lucide-react';
+import RoomQrModal from '../../components/common/RoomQrModal';
+import { systemService } from '../../services/system.service';
 import DataTable from '../../components/common/DataTable';
 import Button from '../../components/common/Button';
 import { Input } from '../../components/common/FormElements';
@@ -17,6 +19,12 @@ const RoomManagement: React.FC = () => {
     useEffect(() => { prune(rooms.map(r => r.id)); }, [rooms, prune]);
     const [isEditing, setIsEditing] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
+    const [qrRooms, setQrRooms] = useState<Room[] | null>(null);
+    const [venueName, setVenueName] = useState('');
+
+    useEffect(() => {
+        systemService.getSettings().then(res => setVenueName(res.data?.systemName ?? '')).catch(() => { /* card falls back to blank name */ });
+    }, []);
     const [formData, setFormData] = useState({ name: '', category: '', pricePerHour: 0, minMinutes: 0, displayOrder: 0, status: 'available' });
     const [loading, setLoading] = useState(true);
 
@@ -209,6 +217,7 @@ const RoomManagement: React.FC = () => {
                     <Button size="small" variant="secondary" onClick={() => handleBulkStatus('available')}>Set available</Button>
                     <Button size="small" variant="secondary" onClick={() => handleBulkStatus('maintenance')}>Set maintenance</Button>
                     <Button size="small" variant="secondary" onClick={() => handleBulkStatus('cleaning')}>Set cleaning</Button>
+                    <Button size="small" variant="secondary" onClick={() => setQrRooms(rooms.filter(r => sel.selected.has(r.id)))} icon={<QrCode size={14} />}>QR codes</Button>
                     <Button size="small" variant="secondary" onClick={handleBulkDelete} icon={<Trash2 size={14} />} style={{ color: 'var(--danger)' }}>Delete</Button>
                 </BulkActionBar>
 
@@ -229,6 +238,9 @@ const RoomManagement: React.FC = () => {
                                 </>
                             ) : (
                                 <>
+                                    <Button onClick={() => setQrRooms([r])} size="small" variant="secondary" title="Room QR code">
+                                        <QrCode size={16} />
+                                    </Button>
                                     <Button onClick={() => startEdit(r)} size="small" variant="secondary">
                                         <Edit size={16} />
                                     </Button>
@@ -240,6 +252,8 @@ const RoomManagement: React.FC = () => {
                         </div>
                     )}
                 />
+
+                {qrRooms && qrRooms.length > 0 && <RoomQrModal rooms={qrRooms} venueName={venueName} onClose={() => setQrRooms(null)} />}
 
                 {totalPages > 1 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px 24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
