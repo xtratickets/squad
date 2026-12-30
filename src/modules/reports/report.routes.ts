@@ -8,5 +8,6 @@ router.get('/global', authenticate, authorize(['ADMIN']), reportController.getGl
 router.get('/export', authenticate, authorize(['ADMIN']), reportController.exportReport);
 router.get('/monthly-sales', authenticate, authorize(['ADMIN']), reportController.getMonthlySales);
 router.get('/product-sales', authenticate, reportController.getProductSales);
+router.get('/inventory', authenticate, authorize(['ADMIN']), reportController.getInventoryReport);
 
 export default router;

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../services/prisma.service';
 import { logger } from '../../utils/logger';
 import { buildDateRange, safeTimeZone } from '../../utils/date-range';
+import { summarizeStock, Movement } from '../../utils/inventory-report';
 
 export const getGlobalStats = async (req: Request, res: Response) => {
     try {
@@ -237,6 +238,111 @@ export const getProductSales = async (req: Request, res: Response) => {
         });
     } catch (error) {
         logger.error(error, 'Error fetching product sales report');
+        res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
+/**
+ * Inventory report for a period, optionally narrowed to one category (with sub-categories) or one product.
+ * Returns a row per product (stock reconciliation + sales) and every approved order line.
+ */
+export const getInventoryReport = async (req: Request, res: Response) => {
+    try {
+        const { startDate, endDate, categoryId, productId } = req.query;
+        const range = buildDateRange(startDate, endDate);
+        if (!range?.gte || !range.lt) return res.status(400).json({ error: 'startDate and endDate are required' });
+
+        const categories = await prisma.category.findMany({ select: { id: true, name: true, parentId: true } });
+        const where: Prisma.ProductWhereInput = {};
+        if (typeof productId === 'string' && productId) where.id = productId;
+        if (typeof categoryId === 'string' && categoryId) {
+            const ids = new Set([categoryId]);
+            // A Set iterates over entries added during the loop, so this walks the whole subtree.
+            for (const id of ids) categories.filter(c => c.parentId === id).forEach(c => ids.add(c.id));
+            where.categoryId = { in: [...ids] };
+        }
+
+        const products = await prisma.product.findMany({ where, orderBy: { name: 'asc' } });
+        const productIds = products.map(p => p.id);
+
+        const [movements, items] = await Promise.all([
+            prisma.stockMovement.findMany({
+                where: { productId: { in: productIds }, createdAt: { gte: range.gte } },
+                select: { productId: true, qty: true, type: true, reference: true, createdAt: true },
+            }),
+            prisma.orderItem.findMany({
+                where: { productId: { in: productIds }, order: { status: 'approved', createdAt: range } },
+                include: {
+                    order: {
+                        select: {
+                            id: true, type: true, createdAt: true,
+                            room: { select: { name: true } },
+                            createdBy: { select: { username: true } },
+                        },
+                    },
+                },
+                orderBy: { order: { createdAt: 'desc' } },
+            }),
+        ]);
+
+        const movementsByProduct = new Map<string, Movement[]>();
+        movements.forEach(m => {
+            const list = movementsByProduct.get(m.productId);
+            if (list) list.push(m);
+            else movementsByProduct.set(m.productId, [m]);
+        });
+
+        const sales = new Map<string, { qty: number; revenue: number; orders: Set<string> }>();
+        items.forEach(i => {
+            const s = sales.get(i.productId) ?? { qty: 0, revenue: 0, orders: new Set<string>() };
+            s.qty += i.qty;
+            s.revenue += i.total;
+            s.orders.add(i.orderId);
+            sales.set(i.productId, s);
+        });
+
+        const categoryName = new Map(categories.map(c => [c.id, c.name]));
+        const productById = new Map<string, (typeof products)[number]>(products.map(p => [p.id, p]));
+
+        res.json({
+            products: products.map(p => {
+                const s = sales.get(p.id);
+                const soldQty = s?.qty ?? 0;
+                const revenue = s?.revenue ?? 0;
+                // Cost history is not stored, so cost of sales uses the product's current cost.
+                const cost = soldQty * p.cost;
+                return {
+                    id: p.id,
+                    name: p.name,
+                    categoryName: categoryName.get(p.categoryId) ?? '',
+                    price: p.price,
+                    unitCost: p.cost,
+                    currentStock: p.stockQty,
+                    ...summarizeStock(p.stockQty, movementsByProduct.get(p.id) ?? [], range.lt),
+                    soldQty,
+                    ordersCount: s?.orders.size ?? 0,
+                    revenue,
+                    cost,
+                    profit: revenue - cost,
+                };
+            }),
+            lines: items.map(i => ({
+                id: i.id,
+                orderId: i.orderId,
+                date: i.order.createdAt,
+                orderType: i.order.type,
+                room: i.order.room?.name ?? null,
+                staff: i.order.createdBy.username,
+                productName: productById.get(i.productId)!.name,
+                categoryName: categoryName.get(productById.get(i.productId)!.categoryId) ?? '',
+                option: i.option,
+                qty: i.qty,
+                unitPrice: i.unitPrice,
+                total: i.total,
+            })),
+        });
+    } catch (error) {
+        logger.error(error, 'Error fetching inventory report');
         res.status(500).json({ error: 'Internal server error' });
     }
 };

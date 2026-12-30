@@ -40,6 +40,17 @@ export interface SessionRow {
 
 export interface ProductSaleRow { id: string; name: string; categoryName: string; totalQty: number; totalRevenue: number; }
 
+export interface InventoryProductRow {
+    id: string; name: string; categoryName: string; price: number; unitCost: number; currentStock: number;
+    openingStock: number; received: number; removed: number; adjusted: number; orderOut: number; closingStock: number;
+    soldQty: number; ordersCount: number; revenue: number; cost: number; profit: number;
+}
+
+export interface InventoryOrderLine {
+    id: string; orderId: string; date: string; orderType: string; room: string | null; staff: string;
+    productName: string; categoryName: string; option: string | null; qty: number; unitPrice: number; total: number;
+}
+
 interface PaginatedOrders {
     data: OrderSummary[];
     total: number;
@@ -169,6 +180,8 @@ export const adminService = {
         }),
     getProductSales: (opts: { startDate?: string; endDate?: string; categoryId?: string; page?: number; pageSize?: number }) =>
         api.get<{ data: ProductSaleRow[]; total: number; page: number; pageSize: number; totalPages: number }>('/reports/product-sales', { params: opts }),
+    getInventoryReport: (opts: { startDate: string; endDate: string; categoryId?: string; productId?: string }) =>
+        api.get<{ products: InventoryProductRow[]; lines: InventoryOrderLine[] }>('/reports/inventory', { params: opts }),
     getSessions: (opts?: { page?: number; pageSize?: number; startDate?: string; endDate?: string; status?: string }) =>
         api.get<{ data: SessionRow[]; total: number; page: number; pageSize: number; totalPages: number }>('/sessions', { params: opts }),
 

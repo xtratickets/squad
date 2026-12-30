@@ -8,6 +8,7 @@ import ExpensesManagement from './ExpensesManagement';
 import SalaryManagement from './SalaryManagement';
 import ReservationsManagement from './ReservationsManagement';
 import InventoryLogs from './InventoryLogs';
+import InventoryReport from './InventoryReport';
 import TransactionHistory from './TransactionHistory';
 import Settings from './Settings';
 import ShiftManagement from './ShiftManagement';
@@ -15,14 +16,14 @@ import PromoCodeManagement from './PromoCodeManagement';
 import SessionsReport from './SessionsReport';
 import {
     BarChart3, Users, Home, Box, Settings as SettingsIcon,
-    CreditCard, Briefcase, Calendar, ScrollText, History, Clock, Tag, Activity
+    CreditCard, Briefcase, Calendar, ScrollText, History, Clock, Tag, Activity, ClipboardList
 } from 'lucide-react';
 import GlassPanel from '../../components/common/GlassPanel';
 
 type SubView =
     | 'analytics' | 'users' | 'rooms' | 'products' | 'sales' | 'sessions'
     | 'expenses' | 'salaries' | 'reservations'
-    | 'inventory' | 'transactions' | 'shifts' | 'settings' | 'promoCodes';
+    | 'inventory' | 'inventoryReport' | 'transactions' | 'shifts' | 'settings' | 'promoCodes';
 
 const AdminDashboard: React.FC = () => {
     const [subView, setSubView] = useState<SubView>('analytics');
@@ -39,6 +40,7 @@ const AdminDashboard: React.FC = () => {
             case 'salaries': return <SalaryManagement />;
             case 'reservations': return <ReservationsManagement />;
             case 'inventory': return <InventoryLogs />;
+            case 'inventoryReport': return <InventoryReport />;
             case 'transactions': return <TransactionHistory />;
             case 'shifts': return <ShiftManagement />;
             case 'settings': return <Settings />;
@@ -69,6 +71,7 @@ const AdminDashboard: React.FC = () => {
                 <AdminTab active={subView === 'salaries'} onClick={() => setSubView('salaries')} icon={<Briefcase size={17} />} label="Salaries" />
                 <AdminTab active={subView === 'reservations'} onClick={() => setSubView('reservations')} icon={<Calendar size={17} />} label="Reservations" />
                 <AdminTab active={subView === 'inventory'} onClick={() => setSubView('inventory')} icon={<ScrollText size={17} />} label="Inventory" />
+                <AdminTab active={subView === 'inventoryReport'} onClick={() => setSubView('inventoryReport')} icon={<ClipboardList size={17} />} label="Inventory Report" />
                 <AdminTab active={subView === 'transactions'} onClick={() => setSubView('transactions')} icon={<History size={17} />} label="History" />
                 <AdminTab active={subView === 'shifts'} onClick={() => setSubView('shifts')} icon={<Clock size={17} />} label="Shifts" />
                 <AdminTab active={subView === 'promoCodes'} onClick={() => setSubView('promoCodes')} icon={<Tag size={17} />} label="Promo Codes" />
